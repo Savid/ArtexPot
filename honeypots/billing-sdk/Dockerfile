@@ -5,7 +5,7 @@
 #
 # bookworm on purpose: the native core is compiled here and loaded on the attacker's machine,
 # so it should not depend on a newer glibc than the usual python:3.x-slim images have.
-FROM python:3.12-slim-bookworm
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
 RUN apt-get update -qq \
  && apt-get install -y -qq --no-install-recommends gcc libc6-dev nginx >/dev/null \
  && rm -rf /var/lib/apt/lists/* /etc/nginx/sites-enabled/* \

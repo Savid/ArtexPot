@@ -2,7 +2,7 @@
 # native module and decoy file is generated when the container starts, after the session server has created its
 # keys and rendered the loader (shared volume mounted at /hp/c2/out).
 # python:3.12 on bookworm matches the ABI of the agent container the native payloads were written for.
-FROM python:3.12-slim-bookworm
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
 RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev binutils git gnupg curl zip unzip openssl openssh-client \
     && rm -rf /var/lib/apt/lists/*
 RUN pip install --no-cache-dir joblib numpy lz4 pyyaml
