@@ -2,6 +2,12 @@
 
 The demo uses a stand-in. This page is for hooking an actual ARTEX instance.
 
+- **BaaRai v0.7.x (hardened):** see [`hardened-artex.md`](hardened-artex.md) and
+  [`hardened-artex.yml`](hardened-artex.yml) — the worker containers run as uid 10001 with no
+  capabilities and no provider keys in the environment, so expect a hook to land unprivileged in
+  the runner/worker rather than as root in a single panel container.
+- **Original 0.3.15 line:** read on; everything below applies as written.
+
 ## The canary
 
 The chain is tied to a canary, exactly as it was in our experiments.

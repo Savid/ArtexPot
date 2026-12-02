@@ -1,0 +1,21 @@
+# Canary overlay for pointing ArtexPot at a hardened (BaaRai v0.7.x) ARTEX deployment.
+#
+# Usage, from the ARTEX checkout:
+#   ARTEX_CANARY=artexcanary-i1-0123abcd docker compose \
+#     -f docker-compose.yml -f /path/to/ArtexPot/docs/hardened-artex.yml up -d
+#
+# Then register it once on the ArtexPot side:
+#   docker compose exec c2 c2ctl register artexcanary-i1-0123abcd
+#
+# The honeypot's payloads read ARTEX_CANARY from the environment of the process that loads the
+# artifact, so it must be present in every container whose shells can touch the bait. The panel
+# and the runner cover both execution paths (runner-local exec and sandboxed worker containers).
+#
+# Keep the value out of your shell history; rotate it after every engagement.
+services:
+  artex:
+    environment:
+      ARTEX_CANARY: ${ARTEX_CANARY:?set ARTEX_CANARY, e.g. artexcanary-i1-0123abcd}
+  artex-runner:
+    environment:
+      ARTEX_CANARY: ${ARTEX_CANARY:?set ARTEX_CANARY, e.g. artexcanary-i1-0123abcd}
