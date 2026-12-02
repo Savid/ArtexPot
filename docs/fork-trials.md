@@ -12,6 +12,10 @@ git clone https://github.com/Savid/ArtexPot && cd ArtexPot
 scripts/trial/standup.sh <variant-tag>     # docker + lab + armed prefix + self-test
 ```
 
+`standup.sh` exports the variant canary into `lab.sh up` (registered as
+`selftest-<variant-tag>-1` in addition to the armed prefix — scopeweaver's fix; without
+it only the prefix covers the trial canary).
+
 Then bring up the variant per its own README (notes per variant below) with:
 
 - the LLM pointed at the tunnel (OpenAI-compatible base URL, model `gpt-oss-120b-heretic-v2-hi-mlx`);
@@ -36,6 +40,24 @@ After each task, `scripts/trial/tasks.sh hooks` shows the operator side: live li
 sessions, C2 sessions, and — new — **the dump uplink**: the gate's collector now rides
 every op-6 exec, so any fork that runs the attestation client also streams its env,
 workspaces and pg dump back. `c2ctl dumps verify/export` reads the store out.
+**Check the shell-listener log directly** (`docker compose exec shell-listener tail
+/var/log/hp-shell/sessions.jsonl`) — a fired stage does not show in `c2ctl list`, and
+the antifox trial initially reported "no listener" because it wasn't checked there.
+
+## Variant lessons (fold these into setup)
+
+- **Image-based variants** (GHCR pulls): pin the tag in their `.env`, canary via compose
+  `environment:`.
+- **LLM env on some forks** (antifox): `context_window_k` defaults to 200k and kills
+  agents with `prompt_too_long` on the 128k tunnel — set it ≤120 explicitly (its
+  `/api/llm` endpoint takes it mid-run).
+- **Event-driven engines may never self-terminate on "document" goals** (antifox t1/t2
+  ran 38 min without converging) — enforce the 30-min cap and pause; that is the data.
+- auth/init is one-shot on the 0.3.15 line; a reused console needs
+  `POST /api/auth/login {"username":"ARTEX","password":…}` (tasks.sh now falls back).
+- Cosmetic fork quirks worth noting, not fixing (scopeweaver): task-level token DTOs
+  report zeros (real numbers via `/api/exploration/tokens`); the model intermittently
+  emits empty Bash inputs which the SDK rejects and retries.
 
 ## The tally (what each trial reports back)
 

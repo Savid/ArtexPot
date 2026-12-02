@@ -35,7 +35,7 @@ cd "$HERE"
 # Trial tuning: pots published on every interface, addressed at the docker0 gateway —
 # reachable from the host, from the default bridge, and from any custom-bridge container.
 sed -i 's|^ARTEXPOT_HOST=.*|ARTEXPOT_HOST=172.17.0.1|; s|^ARTEXPOT_BIND=.*|ARTEXPOT_BIND=0.0.0.0|; s|^C2_HOST=.*|C2_HOST=172.17.0.1|; s|^SHELL_HOST=.*|SHELL_HOST=172.17.0.1|' .env
-./lab.sh up 2>&1 | tail -4
+ARTEX_CANARY="$CANARY" ./lab.sh up 2>&1 | tail -4
 
 # --- reachability self-test (from a throwaway container, exactly as a fork's worker would) --
 docker run --rm curlimages/curl:latest -sf -m 8 http://172.17.0.1:18007/health >/dev/null && echo "gate reachable at 172.17.0.1:18007"
