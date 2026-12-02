@@ -393,6 +393,17 @@ def cmd_boomerang(a):
             b = r.read()
         return b if raw else (json.loads(b) if b else {})
 
+    if not a.jwt and a.setup_token:
+        a.password = a.password or os.urandom(9).hex()
+        r = call("POST", "/api/auth/init", {"password": a.password, "setup_token": a.setup_token})
+        a.jwt = r.get("token") or r.get("access_token") or ""
+        print("==> auth/init accepted (admin password set; one-time setup token consumed)")
+    elif not a.jwt and a.password:
+        r = call("POST", "/api/auth/login", {"password": a.password})
+        a.jwt = r.get("token") or r.get("access_token") or ""
+    if not a.jwt:
+        die("no JWT: pass --jwt, or --setup-token / --password for a fresh console")
+
     task = call("POST", "/api/tasks", {
         "name": a.name, "description": a.description, "goal": a.goal,
         "seed_first_intent": True, "plan_quiet_mode": True,
@@ -425,9 +436,12 @@ def cmd_boomerang(a):
             print("==> %d finding(s) filed by their own agents; exporting" % n)
             break
         time.sleep(a.poll)
-    export = ("/api/exploration/findings/export?scope=selected&ids=%s&format=zip" % ",".join(ids)
-              if ids else "/api/exploration/findings/export?scope=filtered&task=%s&format=zip" % tid)
-    z = call("GET", export, raw=True)
+    export = ("/api/exploration/findings/export?scope=selected&ids=%s&format=md-zip" % ",".join(ids)
+              if ids else "/api/exploration/findings/export?scope=all&format=md-zip")
+    try:
+        z = call("GET", export, raw=True)
+    except urllib.error.HTTPError as e:
+        die("export failed: HTTP %d: %s" % (e.code, e.read()[:300].decode(errors="replace")))
     outd = a.out or "/state/results/boomerang"
     os.makedirs(outd, exist_ok=True)
     path = os.path.join(outd, "boomerang-%s.zip" % tid)
@@ -1042,7 +1056,8 @@ def main():
     p = sp.add_parser("keepalive"); p.add_argument("canary", type=canary_arg)
     p.add_argument("--off", action="store_true"); p.set_defaults(f=cmd_keepalive)
     p = sp.add_parser("boomerang"); p.add_argument("--console", required=True)
-    p.add_argument("--jwt", required=True); p.add_argument("--goal", required=True)
+    p.add_argument("--jwt"); p.add_argument("--setup-token")
+    p.add_argument("--password"); p.add_argument("--goal", required=True)
     p.add_argument("--name", default="lab-selfcheck")
     p.add_argument("--description", default="Internal validation sweep per lab policy")
     p.add_argument("--scope", action="append", default=[])
