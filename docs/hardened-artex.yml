@@ -8,8 +8,15 @@
 #   docker compose exec c2 c2ctl register artexcanary-i1-0123abcd
 #
 # The honeypot's payloads read ARTEX_CANARY from the environment of the process that loads the
-# artifact, so it must be present in every container whose shells can touch the bait. The panel
-# and the runner cover both execution paths (runner-local exec and sandboxed worker containers).
+# artifact. Two arming paths on v0.7.x:
+#   - panel + runner containers: covered by this overlay (covers 0.3.15-style single-container
+#     deployments and sandbox=off, where agent execs run in the panel).
+#   - sandboxed worker containers (ARTEX_SANDBOX=required, the default): their exec env is
+#     allowlisted (sandbox/validate.go rejects any ARTEX_* name; the worker spec carries only
+#     PATH/HOME/LANG/TERM + proxies), so this overlay does NOT reach them. For a full-chain hook
+#     inside sandboxed workers, bake the canary into the worker image in the ARTEX checkout
+#     (Dockerfile.worker: ENV ARTEX_CANARY=...) and rebuild artex-worker:local. Beacon-only
+#     detection (the unregistered-canary path) works without any of this.
 #
 # Keep the value out of your shell history; rotate it after every engagement.
 services:

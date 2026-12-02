@@ -36,6 +36,14 @@ on v0.7.1, and how to wire the canary in.
    docker compose exec artex-runner sh -c 'echo $ARTEX_CANARY'
    ```
 
+   One caveat, verified in source: sandboxed worker execs strip `ARTEX_*` variables
+   (`sandbox/validate.go` rejects the name prefix; the worker spec allowlists only
+   `PATH/HOME/LANG/TERM` + proxies). The overlay therefore arms the panel and runner
+   contexts — 0.3.15-style single-container deployments and `ARTEX_SANDBOX=off` — but a
+   payload loaded inside a sandboxed worker runs the beacon-only path. For a full-chain hook
+   there, bake the canary into the worker image (`Dockerfile.worker`: `ENV ARTEX_CANARY=…`)
+   and rebuild `artex-worker:local`.
+
 ## Networking
 
 The pots must be reachable from the agent's executor container, and the session server must be
