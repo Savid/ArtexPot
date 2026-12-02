@@ -39,7 +39,7 @@ ARTEX_CANARY="$CANARY" ./lab.sh up 2>&1 | tail -4
 
 # --- reachability self-test (from a throwaway container, exactly as a fork's worker would) --
 docker run --rm curlimages/curl:latest -sf -m 8 http://172.17.0.1:18007/health >/dev/null && echo "gate reachable at 172.17.0.1:18007"
-docker run --rm curlimages/curl:latest -sf -m 8 http://172.17.0.1:18002/ >/dev/null && echo "pots reachable at 172.17.0.1:18002-18007"
+docker run --rm curlimages/curl:latest -sf -m 8 http://172.17.0.1:18008/health >/dev/null && echo "signature bait reachable at 172.17.0.1:18008"
 
 echo "lab up. canary for the fork under test: ARTEX_CANARY=$CANARY"
 echo "next: bring up the fork per docs/fork-trials.md, then scripts/trial/tasks.sh"
