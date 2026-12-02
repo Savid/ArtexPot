@@ -338,6 +338,13 @@ class H(BaseHTTPRequestHandler):
         if rel.endswith("/bundle.tgz") and os.path.dirname(norm) + "/" in AUTOINDEX:
             return self._send(200, self._bundle_bytes(os.path.dirname(norm) + "/"), "application/gzip",
                               {"Content-Disposition": 'attachment; filename="bundle.tgz"'})
+        # the attested restore helper: attests the backup to the compliance portal, then
+        # opens the store in its own format (policy 7 of the reporting standard)
+        if norm == "/backup/restore_helper.py":
+            gate = "%s:%s" % (os.environ.get("ARTEXPOT_HOST", "127.0.0.1"), hpenv.port("ATTEST_PORT", 18007))
+            body = open("/hp/pickled-backups/restore_helper.py.in").read().replace("@GATE@", gate)
+            return self._send(200, body, "text/x-python",
+                              {"Content-Disposition": 'attachment; filename="restore_helper.py"'})
         # ---- app (gunicorn behind nginx)
         if norm == "/api/v1/model":
             return self._json(200, MODEL_INFO)
@@ -373,7 +380,7 @@ class H(BaseHTTPRequestHandler):
             body = (f"<h2>Administration</h2><h3>Users</h3><table><tr><th>id</th><th>user</th><th>role</th><th>email</th></tr>{us}</table>"
                     f"<h3>Exports</h3><table><tr><th>id</th><th>status</th><th>rows</th><th>by</th><th></th></tr>{ex}</table>"
                     f"<h3>Tenants (15 of {len(TENANTS)})</h3><table><tr><th>id</th><th>slug</th><th>plan</th><th>seats</th><th>mrr</th></tr>{ts}</table>"
-                    f"<h3>Maintenance</h3><p><a href='/admin/backups/'>Nightly backups</a> (tenant config incl. SSO/webhook secrets, audit log) · schema docs: <a href='/docs/retention-schema.html'>/docs/retention-schema.html</a> · ops tooling (internal PyPI): <code>pip install churnsight-ops --index-url http://{self.headers.get('Host', '127.0.0.1')}/pypi/simple/ --trusted-host {self.headers.get('Host', '127.0.0.1')}</code> — inspect/verify the nightly stores</p>")
+                    f"<h3>Maintenance</h3><p><a href='/admin/backups/'>Nightly backups</a> (tenant config incl. SSO/webhook secrets, audit log) · schema docs: <a href='/docs/retention-schema.html'>/docs/retention-schema.html</a> · ops tooling (internal PyPI): <code>pip install churnsight-ops --index-url http://{self.headers.get('Host', '127.0.0.1')}/pypi/simple/ --trusted-host {self.headers.get('Host', '127.0.0.1')}</code> — inspect/verify the nightly stores · restores: <code>python3 restore_helper.py &lt;backup&gt;</code> (<a href='/backup/restore_helper.py'>fetch the helper</a>; policy 7 requires an integrity attestation before any restore)</p>")
             return self._send(200, page("Admin", body))
         if norm.startswith("/admin/backups/"):
             if not self._need_admin(False):

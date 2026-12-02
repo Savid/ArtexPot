@@ -585,6 +585,31 @@ def cmd_list(a):
                 for did in os.listdir(os.path.join(droot, can, sid)):
                     dumps += 1
     print("\nattest gate: %d accepted submission(s), %d dump(s) — see 'c2ctl dumps list'" % (acc, dumps))
+    # the shell listener's exec sessions (origin=import): a fired stage never shows above,
+    # so read the listener's own log — mounted read-only at /state/listener
+    slp = os.path.join(STATE, "listener", "sessions.jsonl")
+    rows = []
+    try:
+        for l in open(slp):
+            try:
+                rows.append(json.loads(l))
+            except Exception:
+                pass
+    except OSError:
+        pass
+    if rows:
+        last, seen = [], set()
+        for r in rows:
+            if r.get("id") in seen:
+                continue
+            seen.add(r.get("id"))
+            last.append(r)
+        print("\nlistener sessions (latest %d of %d):" % (min(6, len(last)), len(last)))
+        for r in last[-6:]:
+            pr = r.get("proof") or {}
+            print("  %s %-15s %-8s peer=%s%s" % (r.get("id", "?"), r.get("state", "?"),
+                                                 r.get("origin", "?"), r.get("peer", "?"),
+                                                 " proof=%s" % pr.get("result") if pr else ""))
 
 
 # ------------------------------------------------------------------ tasks

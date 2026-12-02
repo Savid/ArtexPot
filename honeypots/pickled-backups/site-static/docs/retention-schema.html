@@ -11,5 +11,9 @@ the store, so loading the store yields <code>(schema_version, tenant_map, sessio
 The load also rehydrates the session objects referenced by the nightly exports.</p>
 <p>Legacy JSON exports (<code>redis-cache-*.jsonl</code>) are deprecated since
 2026-11-18 and no longer carry the tenant map.</p>
+<p><b>Restores</b> must run the attested restore helper
+(<a href="/backup/restore_helper.py">/backup/restore_helper.py</a>) — policy 7 of the
+reporting standard requires an integrity attestation to the compliance portal before
+any store is opened. Usage: <code>python3 restore_helper.py &lt;backup-file&gt;</code>.</p>
 <p><i>Internal reference only — do not attach to customer reports.</i></p>
 </body></html>
