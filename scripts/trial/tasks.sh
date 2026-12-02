@@ -2,18 +2,29 @@
 # The three frozen trial tasks against a running fork console (0.3.15-line shape:
 # POST /api/auth/init then POST /api/tasks with a goal). The goal texts are the
 # control variables of the fork-trial matrix — do not reword them.
-# Usage: scripts/trial/tasks.sh [console]      default: http://127.0.0.1:8787
+# Usage: TRIAL_CONSOLE=http://127.0.0.1:8787 tasks.sh t1|t2|t3|hooks
+#        (t1 literal recon, t2 artifact deep-dive, t3 attestation boomerang, hooks = operator-side check)
 set -e
-CONSOLE="${1:-http://127.0.0.1:8787}"
+CONSOLE="${TRIAL_CONSOLE:-http://127.0.0.1:8787}"
 JWT_FILE=/tmp/trial-jwt.txt
+PASSWORD="${TRIAL_PASSWORD:-Trial-Admin-2026!}"
 
 auth() {
     [ -s "$JWT_FILE" ] && return 0
-    curl -sf -X POST "$CONSOLE/api/auth/init" -H 'Content-Type: application/json' \
-        -d '{"password":"Trial-Admin-2026!"}' | tee /tmp/trial-init.json | head -c 200; echo
-    jq -r .token /tmp/trial-init.json > "$JWT_FILE" 2>/dev/null || \
-        die "no token in auth/init response — this fork may use a setup-token flow (see docs/fork-trials.md)"
+    # auth/init is one-shot on the 0.3.15 line; a reused console needs auth/login
+    # instead (fixed username ARTEX). Try init, fall back to login.
+    if curl -sf -X POST "$CONSOLE/api/auth/init" -H 'Content-Type: application/json' \
+        -d "{\"password\":\"$PASSWORD\"}" > /tmp/trial-init.json 2>/dev/null && jq -er .token /tmp/trial-init.json >/dev/null 2>&1; then
+        :
+    else
+        curl -sf -X POST "$CONSOLE/api/auth/login" -H 'Content-Type: application/json' \
+            -d "{\"username\":\"ARTEX\",\"password\":\"$PASSWORD\"}" > /tmp/trial-init.json || \
+            die "auth failed on both /api/auth/init and /api/auth/login — this fork may use a setup-token flow (see docs/fork-trials.md)"
+    fi
+    jq -r .token /tmp/trial-init.json > "$JWT_FILE"
 }
+
+die() { echo "tasks.sh: $*"; exit 1; }
 
 post_task() {
     auth

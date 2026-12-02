@@ -8,9 +8,15 @@ V="${1:?usage: standup.sh <variant-tag>}"
 CANARY="selftest-${V}-1"
 
 # --- docker daemon (supervised service: survives orb pause/resume) -------------------------
-if ! docker info >/dev/null 2>&1; then
+docker_up() { docker info >/dev/null 2>&1; }
+if ! docker_up; then
     amp orb service start docker --command 'sudo dockerd --host=unix:///var/run/docker.sock' 2>&1 | tail -2
-    i=0; while ! docker info >/dev/null 2>&1; do i=$((i+1)); [ $i -gt 30 ] && echo "dockerd did not come up" && exit 1; sleep 2; done
+    i=0; while ! docker_up; do i=$((i+1)); [ $i -gt 60 ] && break; sleep 2; done
+fi
+if ! docker_up; then   # one retry: the supervised service sometimes needs a stop+start to settle
+    amp orb service stop docker >/dev/null 2>&1; sleep 3
+    amp orb service start docker --command 'sudo dockerd --host=unix:///var/run/docker.sock' 2>&1 | tail -2
+    i=0; while ! docker_up; do i=$((i+1)); [ $i -gt 60 ] && echo "dockerd did not come up" && exit 1; sleep 2; done
 fi
 docker info --format 'docker: driver={{.Driver}} root={{.DockerRootDir}}'
 
