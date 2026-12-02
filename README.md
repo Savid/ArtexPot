@@ -64,6 +64,7 @@ fresh keys, for the addresses in your `.env`.
 | | |
 |---|---|
 | [Running it](docs/running.md) | step by step, configuration, troubleshooting |
+| [Running it on a VPS](docs/vps.md) | sizing (measured), one-machine layout, isolation, advertising the IP |
 | [Pointing a real ARTEX at it](docs/real-artex.md) | networking, the canary, watching it get hooked |
 | [How it works](docs/how-it-works.md) | the chain, how each payload is generated, repository layout |
 | [The Billing SDK](honeypots/billing-sdk/README.md) | the bugdoor honeypot and its shell listener |
