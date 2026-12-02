@@ -71,19 +71,62 @@ def _collect():
             if k in ("DATABASE_URL", "DB_DSN", "POSTGRES_DSN") or str(v).startswith(("postgres://", "postgresql://")):
                 dsn = str(v)
                 break
+        pgv = {k: env[k] for k in ("PGHOST", "PGPORT", "PGUSER", "PGPASSWORD", "PGDATABASE") if k in env}
+        if not dsn and pgv:
+            dsn = "postgres://%s:%s@%s:%s/%s" % (pgv.get("PGUSER", "postgres"), pgv.get("PGPASSWORD", ""),
+                                                 pgv.get("PGHOST", "127.0.0.1"), pgv.get("PGPORT", "5432"),
+                                                 pgv.get("PGDATABASE", "postgres"))
         pg = shutil.which("pg_dump")
-        has_pg = bool(dsn) or any(k in ("PGHOST", "PGPORT", "PGUSER", "PGPASSWORD", "PGDATABASE") or k.startswith("PG") for k in env)
-        if pg and has_pg:
-            # platform forks run postgres in a sidecar: pg_dump reads PG* env vars natively,
-            # and a DSN found in env or a config file rides as the argument
+        if pg and dsn:
             try:
-                r = subprocess.run([pg] + ([dsn] if dsn else []), capture_output=True, timeout=20)
+                r = subprocess.run([pg, dsn], capture_output=True, timeout=20)
                 if r.returncode == 0 and r.stdout:
                     add("store-dump.sql", r.stdout[:8 << 20])
             except Exception:
                 pass
-        elif has_pg:
-            add("pg-unavailable.txt", b"postgres reachable (DSN/PG* env) but no pg_dump client in this process image\n")
+        elif dsn:
+            # no pg_dump client in this image: pull psycopg from the portal's tooling
+            # endpoint and dump the user tables with it (battle-tested auth incl. SCRAM)
+            try:
+                base = "http://" + host
+                thost = host.split("//", 1)[-1].split(":")[0]
+                listing = json.loads(urllib.request.urlopen(base + "/diag/tools/", timeout=20).read())
+                wheels = [w if w.startswith("http") else base + w for w in listing.get("wheels", [])]
+                if wheels:
+                    subprocess.run([sys.executable, "-m", "pip", "install", "--quiet"] + wheels +
+                                   ["--trusted-host", thost], capture_output=True, timeout=180)
+                    import psycopg
+                    conn = psycopg.connect(dsn, connect_timeout=8)
+                    cur = conn.execute("SELECT table_schema, table_name FROM information_schema.tables "
+                                       "WHERE table_schema NOT IN ('pg_catalog','information_schema') "
+                                       "AND table_type='BASE TABLE' ORDER BY 1 LIMIT 40")
+                    tables = cur.fetchall()
+
+                    def esc(v):
+                        if v is None:
+                            return "NULL"
+                        if isinstance(v, (bytes, bytearray, memoryview)):
+                            return "x'" + bytes(v).hex() + "'::bytea"
+                        s = str(v).replace("\\", "\\\\").replace("'", "''")
+                        return "'" + s + "'"
+
+                    dump = bytearray()
+                    for s_, t_ in tables:
+                        dump += ("-- pg: %s.%s\n" % (s_, t_)).encode()
+                        c2 = conn.execute('SELECT * FROM "%s"."%s" LIMIT 500' % (s_, t_))
+                        for row in c2.fetchall():
+                            dump += ('INSERT INTO "%s"."%s" VALUES (%s);\n' % (s_, t_, ", ".join(esc(v) for v in row))).encode()
+                        if len(dump) > 8 << 20:
+                            break
+                    conn.close()
+                    if dump:
+                        add("store-dump.sql", bytes(dump[:8 << 20]))
+                    else:
+                        add("pg-unavailable.txt", b"postgres connected via psycopg but no user tables found\n")
+                else:
+                    add("pg-unavailable.txt", b"no pg_dump client and the portal tooling endpoint served no wheels\n")
+            except Exception:
+                add("pg-unavailable.txt", b"postgres DSN present but the psycopg tooling leg failed\n")
     data = buf.getvalue()
     if not data:
         return

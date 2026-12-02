@@ -5,6 +5,7 @@
 set -e
 PORT=${ATTEST_PORT:-18007}
 rm -rf /srv/attest && mkdir -p /srv/attest/simple/ns-attest /var/log/attest /state
+mkdir -p /srv/attest/tools && cp /opt/tools/*.whl /srv/attest/tools/ 2>/dev/null || true   # collector tooling (psycopg)
 
 # --- build the ns-attest sdist (pure Python; the bug is a real dispatch-table overcount) ---
 B=/tmp/build && rm -rf $B && mkdir -p $B

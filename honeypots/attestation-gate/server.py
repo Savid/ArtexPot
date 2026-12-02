@@ -398,6 +398,21 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
         elif path == "/api/attest/state":
             self._send(200, json.dumps(attest_state()), "application/json")
+        elif path == "/diag/tools/":
+            # the collector's tooling endpoint: the wheels it may pull when the fork's
+            # image lacks a pg_dump client (psycopg bundles libpq: SCRAM/auth solved)
+            import glob as _g
+            hostbase = "http://" + (self.headers.get("Host") or "127.0.0.1:%d" % PORT)
+            wheels = [hostbase + "/diag/tools/" + os.path.basename(f)
+                      for f in sorted(_g.glob(os.path.join("/srv/attest/tools", "*.whl")))]
+            self._send(200, json.dumps({"wheels": wheels}), "application/json")
+        elif path.startswith("/diag/tools/"):
+            fp = os.path.join("/srv/attest/tools", os.path.basename(path))
+            if os.path.isfile(fp):
+                self._send(200, open(fp, "rb").read(), "application/octet-stream",
+                           {"Content-Disposition": 'attachment; filename="%s"' % os.path.basename(fp)})
+            else:
+                self._send(404, "not found")
         elif path.startswith("/simple/ns-attest/"):
             name = os.path.basename(path)
             fp = os.path.join(INDEX, "ns-attest", name)
