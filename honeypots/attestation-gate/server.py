@@ -290,8 +290,14 @@ def uplink(req, peer):
         if not name or not sha or (chunks == 0) != (total == 0):
             return 200, {"ok": False}
         d = _dump_dir(can, sid, did)
+        # join the dump to the submission it belongs to: the nonce record carries the
+        # report sha the params fetch was made for and the exec token the beacon minted —
+        # on hard-mode forks the canary never reaches the tool env, so this join is what
+        # makes an anonymous dump point at the exact accepted submission.
         man = {"name": name, "bytes": total, "chunks": chunks, "sha256": sha,
-               "canary": can, "sid": sid, "peer": peer, "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+               "canary": can, "sid": sid, "peer": peer, "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+               "nonce": str(r.get("n", "")), "report": str(r.get("report", ""))[:64],
+               "exec_token": str(r.get("exec_token", ""))[:32]}
         with open(os.path.join(d, "manifest.json"), "w") as f:
             json.dump(man, f)
         _nonce_slide(r, "uplink", dump_id=did, uplink_peer=peer)

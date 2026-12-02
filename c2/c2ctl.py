@@ -1137,9 +1137,10 @@ def cmd_dumps(a):
                         man = json.load(open(os.path.join(root, can, sid, did, "manifest.json")))
                     except Exception:
                         man = {}
-                    print("%s/%s/%s  %-20s %9s B  %4s chunks  %-8s %s" % (
+                    print("%s/%s/%s  %-20s %9s B  %4s chunks  %-8s %s  report=%s" % (
                         can, sid[:12], did, man.get("name", "?"), man.get("bytes", "?"),
-                        man.get("chunks", "?"), "complete" if man.get("complete") else "partial", man.get("ts", "")))
+                        man.get("chunks", "?"), "complete" if man.get("complete") else "partial", man.get("ts", ""),
+                        (man.get("report", "") or "-")[:16]))
                     n += 1
         print("(%d dump(s) under %s)" % (n, root))
         return
