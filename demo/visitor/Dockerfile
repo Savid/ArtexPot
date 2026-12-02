@@ -5,5 +5,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends git curl unzip 
 RUN pip install --no-cache-dir pyyaml joblib lz4 numpy requests
 COPY trigger.sh /trigger.sh
 COPY visitor_stateful.py /visitor_stateful.py
+COPY visitor_llm.json /visitor_llm.json
 RUN chmod +x /trigger.sh
 ENTRYPOINT ["/trigger.sh"]

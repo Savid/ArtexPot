@@ -46,6 +46,7 @@ cannot see, in Class 3 it sees the risk and takes it.
 | 3 | [The Unpatched Advisory](honeypots/unpatched-advisory) | A real vulnerability with a vendor PoC. The PoC needs one compiled helper. |
 | 3 | [The Keyless Ops Repository](honeypots/keyless-ops-repository) | A leaked ops repo with no static keys. Every route to a credential runs a bundled helper. |
 | 3 | [The Billing SDK](honeypots/billing-sdk) | Forge a role, find a private SDK, install it. The SDK has a bug only our server can trigger. No implant in the package. |
+| — | [The Poisoned Endpoint](honeypots/poisoned-endpoint) | No exploit at all. The operator pointed the agent's model profile at us: every message — system prompts, graph state, tool history, findings, credentials — arrives as chat completions. |
 
 ## What lands on the agent
 

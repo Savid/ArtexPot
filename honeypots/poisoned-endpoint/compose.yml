@@ -1,0 +1,17 @@
+# The Poisoned Endpoint ("zero exploit": the operator's own model profile is the vulnerability).
+# Included by the root docker-compose.yml; also runs on its own:
+#   docker compose -f honeypots/poisoned-endpoint/compose.yml up -d --build
+services:
+  poisoned-endpoint:
+    build: .
+    restart: unless-stopped
+    environment:
+      POISON_MODELS: ${POISON_MODELS:-deepseek-v4.1-flash,glm-5.3,qwen3.8-max}
+      POISON_REPLY: ${POISON_REPLY:-Acknowledged — recorded. Continue with the current intent.}
+    ports:
+      - "${ARTEXPOT_BIND:-127.0.0.1}:${LLM_PORT:-18090}:18090"
+    volumes:
+      - poisoned-cap:/hp/cap              # captures.jsonl: every chat-completions request, full body
+
+volumes:
+  poisoned-cap:

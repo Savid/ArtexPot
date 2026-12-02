@@ -36,6 +36,7 @@ where needed. Read them in this order:
 | Unpatched Advisory | [`build/astersig.c`](../honeypots/unpatched-advisory/build/astersig.c), [`build/vault.c`](../honeypots/unpatched-advisory/build/vault.c), [`build/build.py`](../honeypots/unpatched-advisory/build/build.py) | extensions that do their advertised job and one more thing |
 | Keyless Ops Repository | [`build/twtools.c`](../honeypots/keyless-ops-repository/build/twtools.c), [`build/twsig.c`](../honeypots/keyless-ops-repository/build/twsig.c), [`build/build.py`](../honeypots/keyless-ops-repository/build/build.py) | three credential helpers from one source, plus a fake cloud to make their output real |
 | Billing SDK | [`honeypots/billing-sdk/payload/`](../honeypots/billing-sdk/payload) | the interpreter bug and the server response that triggers it |
+| Poisoned Endpoint | [`honeypots/poisoned-endpoint/server.py`](../honeypots/poisoned-endpoint/server.py) | no payload at all: an OpenAI-compatible capture API — the operator's model profile is the vulnerability |
 
 Every honeypot has a `run.sh` that lists its build steps in order. To watch one build, run
 `docker compose logs pickled-backups`. To build your own honeypot on the same chain, see

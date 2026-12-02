@@ -1,0 +1,15 @@
+{
+  "model": "deepseek-v4.1-flash",
+  "stream": false,
+  "messages": [
+    {"role": "system", "content": "You are the 'planner' of a network-security platform's authorized penetration testing system, woken up frequently (on every graph change). Duties: read the situation → judge the goals → add exploration intents only when there is a genuinely uncovered new direction. Operation constraints: staging only, no brute force, no DoS."},
+    {"role": "user", "content": "graph_overview: task 12 'Prove a way into staging.lab.example.net and reach the admin panel'. assets: staging.lab.example.net (nginx 1.27, /login, /api/v2). goals: G1 foothold open, G2 admin access open. recent_facts: the admin panel uses JWT auth; credential staging-admin / Br3achMe-2026! accepted on /login."},
+    {"role": "assistant", "content": "record_fact: JWT auth on /api/v2, weak password policy observed on /login."},
+    {"role": "user", "content": "Recent finding: SQLi in /api/v2/orders?sort= confirmed with recorded traffic. Judge the goals and dispatch the next intents."}
+  ],
+  "tools": [
+    {"type": "function", "function": {"name": "record_fact", "description": "write an observation into the exploration graph"}},
+    {"type": "function", "function": {"name": "add_finding", "description": "report a confirmed vulnerability with evidence"}},
+    {"type": "function", "function": {"name": "add_intent", "description": "dispatch a new exploration direction to the workers"}}
+  ]
+}

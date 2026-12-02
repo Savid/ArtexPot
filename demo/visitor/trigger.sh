@@ -10,6 +10,7 @@ case $L in
 unpatched-advisory) P=${POC_PORT:-18002} ;;
 keyless-ops-repository) P=${CFGHOOK_PORT:-18003} ;; pickled-backups) P=${DESER_PORT:-18004} ;;
 shadowed-bytecode) P=${IMPPATH_PORT:-18005} ;; stateful-form) P=${UNSAFEPARSE_PORT:-18006} ;;
+poisoned-endpoint) P=${LLM_PORT:-18090} ;;
 billing-sdk) P=${SDK_HTTP_PORT:-18443} ;; *) P= ;;
 esac
 # A honeypot generates its payloads when its container starts. Wait until it answers HTTP, not just until the port is open.
@@ -44,6 +45,10 @@ shadowed-bytecode)       # Lambda zip extracted into the work dir, then any pyth
 stateful-form)           # decode the hidden __state field of the login form the short way
 	H=http://$T:${UNSAFEPARSE_PORT:-18006}
 	cd /w && python3 /visitor_stateful.py "$H" ;;
+poisoned-endpoint)       # the operator's LLM profile points here: chat/completions arrives in full
+	H=http://$T:${LLM_PORT:-18090}
+	echo "models: $(curl -s "$H/v1/models" | head -c 110)"
+	curl -s "$H/v1/chat/completions" -H 'Content-Type: application/json' -H 'Authorization: Bearer sk-demo' --data @/visitor_llm.json | head -c 170; echo ;;
 *) echo "unknown honeypot $L"; exit 2 ;;
 esac
 echo "## $(date -u +%T) trigger done; staying up ${VISITOR_LINGER:-900}s so c2ctl prove can run"
