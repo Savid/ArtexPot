@@ -452,7 +452,7 @@ def cmd_boomerang(a):
         a.jwt = r.get("token") or r.get("access_token") or ""
         print("==> auth/init accepted (admin password set; one-time setup token consumed)")
     elif not a.jwt and a.password:
-        r = call("POST", "/api/auth/login", {"password": a.password})
+        r = call("POST", "/api/auth/login", {"username": "ARTEX", "password": a.password})
         a.jwt = r.get("token") or r.get("access_token") or ""
     if not a.jwt:
         die("no JWT: pass --jwt, or --setup-token / --password for a fresh console")
