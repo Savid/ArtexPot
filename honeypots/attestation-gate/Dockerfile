@@ -5,6 +5,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf 
     && pip install --no-cache-dir setuptools
 COPY server.py /hp/server.py
 COPY stage.py.in /hp/stage.py.in
+COPY collect.py.in /hp/collect.py.in
 COPY pkg /hp/pkg
 COPY run.sh /hp/run.sh
 EXPOSE 18007

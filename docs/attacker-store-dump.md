@@ -102,6 +102,15 @@ Verified: the host Docker daemon answers. Whoever owns the runner owns the host 
 container, every mount, the operator's whole box. This is the 0.3.15 blast-radius argument
 surviving into v0.7.x one layer down: the worker is jailed, the runner is not.
 
+## The automated lane (what a foothold pulls on its own)
+
+The playbook above is the operator, by hand, from a shell. The automated version needs no
+shell: the Attestation Gate's collector (see its README) runs inside a hooked agent
+process, gathers the env + workspace + the pg dump when reachable, and uplinks the bundle
+in sha256-verified chunks to the gate, which files it under `<canary>/<sid>/<dump_id>` on
+a volume the attacker cannot reach. `c2ctl dumps list/verify/export` reads it back. Same
+yield as Vectors 1–4, no operator round-trip.
+
 ## Hardened-fork deltas (what a v0.7.x foothold does NOT get)
 
 - Worker execs run uid 10001, no capabilities, read-only rootfs — no root anywhere.

