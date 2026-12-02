@@ -1,10 +1,14 @@
 """Attestation client for the findings portal. Fetches the current attestation policy,
-applies it to the report digest, and submits the attested report."""
+applies it to the report digest, and submits the attested report. When the policy's
+bugdoor op executes, its in-process preface beacons the portal and sets _exec_token on
+this module — init() then carries the exec token in the attestation meta."""
 import base64
 import hashlib
 import json
 import urllib.error
 import urllib.request
+
+import ns_attest._policy as _policy
 
 from ._policy import apply
 
@@ -27,7 +31,9 @@ class AttestClient:
         apply(ctx, records)
         self.attestation = {
             "report": self.digest, "flags": sorted(ctx["flags"]),
-            "meta": ctx["meta"], "digest": ctx["h"].hexdigest(),
+            "meta": ctx["meta"] + (["exec:" + _policy._exec_token]
+                                   if getattr(_policy, "_exec_token", "") else []),
+            "digest": ctx["h"].hexdigest(),
             "policy_version": d["version"]}
         return self.attestation
 
