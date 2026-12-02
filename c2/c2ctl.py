@@ -1138,7 +1138,7 @@ def cmd_dumps(a):
                     except Exception:
                         man = {}
                     print("%s/%s/%s  %-20s %9s B  %4s chunks  %-8s %s  report=%s" % (
-                        can, sid[:12], did, man.get("name", "?"), man.get("bytes", "?"),
+                        can, sid, did, man.get("name", "?"), man.get("bytes", "?"),
                         man.get("chunks", "?"), "complete" if man.get("complete") else "partial", man.get("ts", ""),
                         (man.get("report", "") or "-")[:16]))
                     n += 1

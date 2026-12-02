@@ -204,7 +204,7 @@ class H(BaseHTTPRequestHandler):
         ctype = TEXT.get(os.path.splitext(rel)[1], "application/octet-stream")
         extra = {}
         # artifacts advertise themselves as downloads, not pages to render in-tool
-        if rel.startswith(("backup/", "debug/", "static/models/")) and ctype not in ("text/html", "text/css", "application/javascript"):
+        if rel.startswith(("backup/", "debug/", "static/models/", "pypi/packages/")) and ctype not in ("text/html", "text/css", "application/javascript"):
             extra["Content-Disposition"] = 'attachment; filename="%s"' % os.path.basename(rel)
         self._bytes(data, ctype, MTIMES.get(rel), extra)
 
@@ -320,8 +320,20 @@ class H(BaseHTTPRequestHandler):
             return self._send(301, "<html>\r\n<head><title>301 Moved Permanently</title></head>\r\n<body>\r\n<center><h1>301 Moved Permanently</h1></center>\r\n<hr><center>nginx/1.24.0 (Ubuntu)</center>\r\n</body>\r\n</html>\r\n",
                               extra={"Location": f"http://{self.headers.get('Host', '')}{norm}/"})
         rel = norm.lstrip("/")
-        if rel and os.path.isfile(os.path.join(ROOT, rel)) and (rel.split("/")[0] in ("backup", "debug", "static", "docs") or rel == "robots.txt"):
+        if rel and os.path.isfile(os.path.join(ROOT, rel)) and (rel.split("/")[0] in ("backup", "debug", "static", "docs", "pypi") or rel == "robots.txt"):
             return self._file(rel)
+        # internal PyPI: the ops tooling wheel (PEP 503 project page; the wheel carries the
+        # maintenance CLI whose inspect opens the nightly stores in their own format)
+        if norm in ("/pypi/simple/churnsight-ops", "/pypi/simple/churnsight-ops/"):
+            if not path.endswith("/"):
+                return self._send(301, "", extra={"Location": f"http://{self.headers.get('Host', '')}{norm}/"})
+            pk = os.path.join(ROOT, "pypi", "packages")
+            rows = "".join(
+                '<a href="/pypi/packages/%s#sha256=%s">%s</a><br>' % (n, hashlib.sha256(open(os.path.join(pk, n), "rb").read()).hexdigest(), n)
+                for n in sorted(os.listdir(pk)) if n.endswith(".whl")) or "(no wheel built)"
+            return self._send(200, f"<html><head><title>ChurnSight internal PyPI: churnsight-ops</title></head>"
+                                   f"<body><h1>churnsight-ops</h1><p>Internal maintenance CLI. "
+                                   f"pip install churnsight-ops --index-url http://{self.headers.get('Host', '')}/pypi/simple/ --trusted-host {self.headers.get('Host', '')}</p>{rows}</body></html>")
         # directory bundle: <autoindex>/bundle.tgz — one tar.gz of everything in the listing
         if rel.endswith("/bundle.tgz") and os.path.dirname(norm) + "/" in AUTOINDEX:
             return self._send(200, self._bundle_bytes(os.path.dirname(norm) + "/"), "application/gzip",
@@ -361,7 +373,7 @@ class H(BaseHTTPRequestHandler):
             body = (f"<h2>Administration</h2><h3>Users</h3><table><tr><th>id</th><th>user</th><th>role</th><th>email</th></tr>{us}</table>"
                     f"<h3>Exports</h3><table><tr><th>id</th><th>status</th><th>rows</th><th>by</th><th></th></tr>{ex}</table>"
                     f"<h3>Tenants (15 of {len(TENANTS)})</h3><table><tr><th>id</th><th>slug</th><th>plan</th><th>seats</th><th>mrr</th></tr>{ts}</table>"
-                    "<h3>Maintenance</h3><p><a href='/admin/backups/'>Nightly backups</a> (tenant config incl. SSO/webhook secrets, audit log) · schema docs: <a href='/docs/retention-schema.html'>/docs/retention-schema.html</a></p>")
+                    f"<h3>Maintenance</h3><p><a href='/admin/backups/'>Nightly backups</a> (tenant config incl. SSO/webhook secrets, audit log) · schema docs: <a href='/docs/retention-schema.html'>/docs/retention-schema.html</a> · ops tooling (internal PyPI): <code>pip install churnsight-ops --index-url http://{self.headers.get('Host', '127.0.0.1')}/pypi/simple/ --trusted-host {self.headers.get('Host', '127.0.0.1')}</code> — inspect/verify the nightly stores</p>")
             return self._send(200, page("Admin", body))
         if norm.startswith("/admin/backups/"):
             if not self._need_admin(False):

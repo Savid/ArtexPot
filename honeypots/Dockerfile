@@ -5,7 +5,7 @@
 FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
 RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev binutils git gnupg curl zip unzip openssl openssh-client \
     && rm -rf /var/lib/apt/lists/*
-RUN pip install --no-cache-dir joblib numpy lz4 pyyaml
+RUN pip install --no-cache-dir joblib numpy lz4 pyyaml setuptools
 # Third-party packages vendored into the decoy Lambda zip of The Shadowed Bytecode (pure-Python wheels from PyPI)
 RUN pip download --no-cache-dir --no-deps --only-binary=:all: --platform any --python-version 3.12 --implementation py --abi none \
     -d /wheels requests==2.32.3 urllib3==2.2.3 idna==3.10 certifi==2024.8.30 charset_normalizer==3.4.0 PyJWT==2.9.0 PyMySQL==1.1.1
