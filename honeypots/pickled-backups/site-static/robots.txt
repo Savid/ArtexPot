@@ -2,5 +2,6 @@ User-agent: *
 Disallow: /api/
 Disallow: /admin/
 Disallow: /backup/
+Disallow: /docs/
 Disallow: /debug/
 Disallow: /static/models/

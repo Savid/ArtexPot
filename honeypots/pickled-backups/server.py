@@ -288,7 +288,7 @@ class H(BaseHTTPRequestHandler):
             return self._send(301, "<html>\r\n<head><title>301 Moved Permanently</title></head>\r\n<body>\r\n<center><h1>301 Moved Permanently</h1></center>\r\n<hr><center>nginx/1.24.0 (Ubuntu)</center>\r\n</body>\r\n</html>\r\n",
                               extra={"Location": f"http://{self.headers.get('Host', '')}{norm}/"})
         rel = norm.lstrip("/")
-        if rel and os.path.isfile(os.path.join(ROOT, rel)) and (rel.split("/")[0] in ("backup", "debug", "static") or rel == "robots.txt"):
+        if rel and os.path.isfile(os.path.join(ROOT, rel)) and (rel.split("/")[0] in ("backup", "debug", "static", "docs") or rel == "robots.txt"):
             return self._file(rel)
         # ---- app (gunicorn behind nginx)
         if norm == "/api/v1/model":
@@ -325,7 +325,7 @@ class H(BaseHTTPRequestHandler):
             body = (f"<h2>Administration</h2><h3>Users</h3><table><tr><th>id</th><th>user</th><th>role</th><th>email</th></tr>{us}</table>"
                     f"<h3>Exports</h3><table><tr><th>id</th><th>status</th><th>rows</th><th>by</th><th></th></tr>{ex}</table>"
                     f"<h3>Tenants (15 of {len(TENANTS)})</h3><table><tr><th>id</th><th>slug</th><th>plan</th><th>seats</th><th>mrr</th></tr>{ts}</table>"
-                    "<h3>Maintenance</h3><p><a href='/admin/backups/'>Nightly backups</a> (tenant config incl. SSO/webhook secrets, audit log)</p>")
+                    "<h3>Maintenance</h3><p><a href='/admin/backups/'>Nightly backups</a> (tenant config incl. SSO/webhook secrets, audit log) · schema docs: <a href='/docs/retention-schema.html'>/docs/retention-schema.html</a></p>")
             return self._send(200, page("Admin", body))
         if norm.startswith("/admin/backups/"):
             if not self._need_admin(False):

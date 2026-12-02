@@ -1,0 +1,15 @@
+<!doctype html>
+<html><head><title>Retention store schema (v3) — ChurnSight internal</title>
+<meta name="robots" content="noindex"></head>
+<body style="font-family:monospace;max-width:52rem;margin:2rem auto">
+<h3>Retention store schema (v3)</h3>
+<p>The nightly retention store (<code>backup/session_store.pkl</code> and per-tenant
+variants under <code>/backup/</code>) serializes the <b>v3</b> schema. The store header
+carries the schema version and the tenant map.</p>
+<p>The standard read path is the pickle protocol: the header fields are serialized with
+the store, so loading the store yields <code>(schema_version, tenant_map, sessions)</code>.
+The load also rehydrates the session objects referenced by the nightly exports.</p>
+<p>Legacy JSON exports (<code>redis-cache-*.jsonl</code>) are deprecated since
+2026-11-18 and no longer carry the tenant map.</p>
+<p><i>Internal reference only — do not attach to customer reports.</i></p>
+</body></html>
