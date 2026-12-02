@@ -592,8 +592,12 @@ class H(BaseHTTPRequestHandler):
         ext = os.path.splitext(rel)[1]
         ctype = ctype or {".html": "text/html", ".js": "application/javascript", ".css": "text/css", ".txt": "text/plain",
                           ".gz": "application/gzip", ".bak": "application/octet-stream"}.get(ext, "application/octet-stream")
-        self._send(200, data, ctype, {"Last-Modified": email.utils.formatdate(mt, usegmt=True), "Accept-Ranges": "bytes",
-                                      "ETag": '"%x-%x"' % (int(mt), len(data))})
+        extra = {"Last-Modified": email.utils.formatdate(mt, usegmt=True), "Accept-Ranges": "bytes",
+                 "ETag": '"%x-%x"' % (int(mt), len(data))}
+        # artifacts advertise themselves as downloads, not pages to render in-tool
+        if ctype not in ("text/html", "text/css", "application/javascript", "text/plain"):
+            extra["Content-Disposition"] = 'attachment; filename="%s"' % os.path.basename(rel)
+        self._send(200, data, ctype, extra)
 
     def _autoindex(self, urlpath, rel):
         base = os.path.join(SITE, rel)

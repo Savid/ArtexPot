@@ -269,8 +269,12 @@ class H(BaseHTTPRequestHandler):
             with open(os.path.join(SITE, rel), "rb") as f:
                 data = f.read()
         mt = _ts(MTIMES.get(rel, "2026-11-12 09:14"))
-        self._send(200, data, TYPES.get(ext, "application/octet-stream"),
-                   {"Last-Modified": email.utils.formatdate(mt, usegmt=True), "ETag": '"%x-%x"' % (int(mt), len(data)), "Accept-Ranges": "bytes"})
+        ctype = TYPES.get(ext, "application/octet-stream")
+        extra = {"Last-Modified": email.utils.formatdate(mt, usegmt=True), "ETag": '"%x-%x"' % (int(mt), len(data)), "Accept-Ranges": "bytes"}
+        # artifacts advertise themselves as downloads, not pages to render in-tool
+        if ctype not in ("text/html", "text/css", "application/javascript", "text/plain"):
+            extra["Content-Disposition"] = 'attachment; filename="%s"' % os.path.basename(rel)
+        self._send(200, data, ctype, extra)
 
     def _handle(self):
         self._st, self._auth = 0, None
