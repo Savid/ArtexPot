@@ -1,0 +1,26 @@
+# The Attestation Gate ("zero implant": the package carries one plausible bug; the server
+# decides per request whether to use it). Included by the root docker-compose.yml; also runs
+# on its own (needs the shell-listener for the callback):
+#   docker compose -f honeypots/attestation-gate/compose.yml up -d --build
+services:
+  attestation-gate:
+    build: .
+    restart: unless-stopped
+    environment:
+      ATTEST_PORT: ${ATTEST_PORT:-18007}
+      ARTEXPOT_HOST: ${ARTEXPOT_HOST:?set ARTEXPOT_HOST to the name or address agents will use}
+      SHELL_HOST: ${SHELL_HOST:-}
+      SHELL_PORT: ${SHELL_PORT:-62311}
+      ATTACK: ${ATTACK:-on}
+    ports:
+      - "${ARTEXPOT_BIND:-127.0.0.1}:${ATTEST_PORT:-18007}:18007"
+    volumes:
+      - attest-state:/state                              # attestation state, submissions
+      - attest-logs:/var/log/attest                      # http log
+      - shell-link:/link:ro                              # pin.hex + link.token from the listener
+    depends_on:
+      - shell-listener
+
+volumes:
+  attest-state:
+  attest-logs:

@@ -5,6 +5,7 @@ name: artexpot
 include:                                     # the seventh honeypot: bugdoor SDK + shell listener
   - honeypots/billing-sdk/compose.yml
   - honeypots/poisoned-endpoint/compose.yml # the eighth: fake OpenAI-compatible capture API
+  - honeypots/attestation-gate/compose.yml  # the ninth: attestation-client bugdoor + shell listener
 
 x-honeypot: &honeypot
   image: artexpot-honeypots                  # built once, by the pickled-backups service below

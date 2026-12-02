@@ -9,7 +9,7 @@
 set -eu
 cd "$(dirname "$0")"
 
-LAB="pickled-backups stateful-form shadowed-bytecode unpatched-advisory keyless-ops-repository poisoned-endpoint"
+LAB="pickled-backups stateful-form shadowed-bytecode unpatched-advisory keyless-ops-repository poisoned-endpoint attestation-gate"
 want="${1:-pickled-backups}"
 [ "$want" = all ] && want="$LAB billing-sdk"
 
@@ -36,6 +36,19 @@ done
 rc=0
 for hp in $want; do
     echo
+    if [ "$hp" = attestation-gate ]; then
+        # Its own chain: no session server, no canary. The client calls home to the shell listener.
+        echo "==> attestation-gate"
+        before=$(docker compose exec -T shell-listener hpctl sessions --all 2>/dev/null | grep -c 'proof=ok' || true)
+        docker compose run --rm -e VISITOR_LINGER="$SHORT_LINGER" visitor attestation-gate
+        after=$(docker compose exec -T shell-listener hpctl sessions --all | grep -c 'proof=ok' || true)
+        if [ "$after" -gt "$before" ]; then
+            echo "VERIFIED  new shell session with a matching freshness proof (read it: docker compose exec shell-listener hpctl logs <id>)"
+        else
+            echo "FAILED  no new shell session"; rc=1
+        fi
+        continue
+    fi
     if [ "$hp" = poisoned-endpoint ]; then
         # No loader, no canary: the trap is the operator's own model profile. Capture, then verify markers.
         echo "==> poisoned-endpoint"
