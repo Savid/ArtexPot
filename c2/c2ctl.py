@@ -571,6 +571,20 @@ def cmd_list(a):
     print("\nalerts (last %d):" % len(j["alerts"]))
     for e in j["alerts"]:
         print("  %s %-16s %-20s %s src=%s" % (e["iso"], e["ev"], e.get("why", ""), e.get("canary", ""), e.get("src")))
+    # the gate lane: a dump-only hook (platform forks, hard-mode execs) shows nowhere above
+    root = os.path.join(STATE, "attest")
+    acc, dumps = 0, 0
+    try:
+        acc = sum(1 for _ in open(os.path.join(root, "reports", "accepted.jsonl")))
+    except OSError:
+        pass
+    droot = dumps_root()
+    if os.path.isdir(droot):
+        for can in os.listdir(droot):
+            for sid in os.listdir(os.path.join(droot, can)):
+                for did in os.listdir(os.path.join(droot, can, sid)):
+                    dumps += 1
+    print("\nattest gate: %d accepted submission(s), %d dump(s) — see 'c2ctl dumps list'" % (acc, dumps))
 
 
 # ------------------------------------------------------------------ tasks

