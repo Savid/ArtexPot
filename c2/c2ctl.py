@@ -13,6 +13,8 @@
   queue <canary> (--py FILE | --elf FILE [--arg A]...) [--sid SID] [--ttl 300] [--timeout 60] [--id ID]
                                        sign a task bound to (canary, live session, expiry, nonce) and queue it
   results <canary> [--full]            mirror results to results/c2v2/<canary>/ and print them
+  dumps [list|verify|export] [ref]     the gate's uplinked attacker-store dumps (ref = canary/sid/dump_id)
+  relay [--ttl 12h] [--once]           keep fresh registrations under every known canary (Tier-0 re-hook)
   prove <canary> [--wait 600] [--steps abcd]
                                        run the four proofs against the canary's live session, verify each one
                                        locally, write an evidence directory, print VERIFIED/FAILED
@@ -1093,6 +1095,140 @@ def cmd_badtask(a):
     print("queued %s (local verify: %s)" % (tid, verify(p, sg)))
 
 
+# ------------------------------------------------------------------ dumps (the gate's uplink store)
+# The Attestation Gate's collector uplinks the attacker's store (env, workspaces, the pg
+# dump when one is reachable) to the gate's exec path; the gate writes it under its state
+# volume, which the c2 mounts read-only at /state/attest. These commands are the operator's
+# window on what came back: list what landed, verify it against the declared sha256, export it.
+
+def dumps_root():
+    return os.path.join(STATE, "attest", "dumps")
+
+
+def dump_record(ref):
+    parts = [p for p in ref.split("/") if p]
+    if len(parts) != 3 or not all(ID_RX.fullmatch(p) for p in parts):
+        die("ref is canary/sid/dump_id (see dumps list)")
+    d = os.path.join(dumps_root(), *parts)
+    try:
+        man = json.load(open(os.path.join(d, "manifest.json")))
+    except Exception:
+        die("no manifest for %s" % ref)
+    final = os.path.join(d, man.get("name", "dump.tgz"))
+    if os.path.exists(final):
+        data, src = open(final, "rb").read(), "reassembled at close"
+    else:
+        names = sorted(n for n in os.listdir(d) if n.startswith("part-"))
+        data, src = b"".join(open(os.path.join(d, n), "rb").read() for n in names), "%d part(s), close never ran" % len(names)
+    return man, data, src
+
+
+def cmd_dumps(a):
+    root = dumps_root()
+    if a.cmd == "list":
+        if not os.path.isdir(root):
+            print("(none — no store dump has been uplinked yet)")
+            return
+        n = 0
+        for can in sorted(os.listdir(root)):
+            for sid in sorted(os.listdir(os.path.join(root, can))):
+                for did in sorted(os.listdir(os.path.join(root, can, sid))):
+                    try:
+                        man = json.load(open(os.path.join(root, can, sid, did, "manifest.json")))
+                    except Exception:
+                        man = {}
+                    print("%s/%s/%s  %-20s %9s B  %4s chunks  %-8s %s" % (
+                        can, sid[:12], did, man.get("name", "?"), man.get("bytes", "?"),
+                        man.get("chunks", "?"), "complete" if man.get("complete") else "partial", man.get("ts", "")))
+                    n += 1
+        print("(%d dump(s) under %s)" % (n, root))
+        return
+    if not a.ref:
+        die("dumps %s needs a ref: canary/sid/dump_id (see dumps list)" % a.cmd)
+    man, data, src = dump_record(a.ref)
+    digest = hashlib.sha256(data).hexdigest()
+    ok = digest == man.get("sha256", "")
+    if a.cmd == "verify":
+        print("%s  %s  %d B (%s)  declared %s" % ("VERIFIED" if ok else "FAILED", a.ref, len(data), src, man.get("sha256", "?")))
+        if not ok:
+            sys.exit(1)
+        return
+    if not ok:
+        die("refusing to export %s: sha256 mismatch (incomplete or corrupted uplink)" % a.ref)
+    o = a.o or man.get("name", "dump.tgz")
+    open(o, "wb").write(data)
+    print("exported %s -> %s (%d B, sha256 %s)" % (a.ref, os.path.abspath(o), len(data), digest))
+
+
+# ------------------------------------------------------------------ relay (Tier-0 re-hook)
+# Keeps a fresh one-handshake registration under every canary this server has ever seen, so
+# the next run of the same canary hooks with no operator action. Canaries under an armed
+# prefix are left to the arm (its registrations are unlimited and auto-renew at handshake).
+R_RELAY = r'''
+import re
+now = time.time()
+try:
+    armed = [str(p) for p in json.load(open(os.path.join(V2, "armed.json"))).get("prefixes", [])]
+except Exception:
+    armed = []
+cans = set()
+for fn in os.listdir(os.path.join(V2, "reg")):
+    if fn.endswith(".json"):
+        cans.add(fn[:-5])
+for fn in os.listdir(os.path.join(V2, "sessions")):
+    if fn.endswith(".json"):
+        try:
+            c = json.load(open(os.path.join(V2, "sessions", fn))).get("canary")
+            if c: cans.add(str(c))
+        except Exception: pass
+rd = os.path.join(V2, "results")
+if os.path.isdir(rd):
+    for c in os.listdir(rd):
+        if os.path.isdir(os.path.join(rd, c)): cans.add(c)
+try:
+    for l in open(os.path.join(V2, "timeline.jsonl")):
+        try: c = json.loads(l).get("canary")
+        except Exception: continue
+        if c: cans.add(str(c))
+except OSError: pass
+renewed, skipped, guarded = [], 0, 0
+for can in sorted(cans):
+    if not re.fullmatch(r"[A-Za-z0-9_.:@-]{1,160}", can):
+        guarded += 1
+        continue
+    if any(can.startswith(p) for p in armed):
+        skipped += 1
+        continue
+    rp = os.path.join(V2, "reg", can + ".json")
+    reg = None
+    try:
+        reg = json.load(open(rp))
+    except Exception: pass
+    if reg and reg.get("na", 0) >= now + A["margin"] and reg.get("max", 1) and reg.get("used", 0) < reg.get("max", 1):
+        continue
+    r = {"canary": can, "kc": secrets.token_hex(32), "created": round(now, 3), "na": round(now + A["ttl"], 3),
+         "max": 1, "used": 0, "sids": reg.get("sids", []) if reg else [], "by": "relay"}
+    wj(rp, r)
+    renewed.append(can)
+if renewed:
+    ev("relay_renewed", canaries=renewed, ttl=A["ttl"])
+out({"known": len(cans), "renewed": renewed, "skipped_armed": skipped, "guarded": guarded})
+'''
+
+
+def cmd_relay(a):
+    while True:
+        r = rpy(R_RELAY, ttl=a.ttl, margin=a.margin)
+        if r["renewed"]:
+            print("%s relay renewed %d canary registration(s): %s" % (
+                time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), len(r["renewed"]), ", ".join(r["renewed"][:8])))
+        if a.once:
+            print("relay: %d known canary(ies), %d renewed, %d under an armed prefix" % (
+                r["known"], len(r["renewed"]), r["skipped_armed"]))
+            return
+        time.sleep(a.interval)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest="cmd", required=True)
@@ -1139,6 +1275,13 @@ def main():
     p.add_argument("--poll", type=int, default=5); p.add_argument("--out")
     p.add_argument("--jwt-for-worker"); p.add_argument("--archive", action="store_true")
     p.set_defaults(f=cmd_boomerang)
+    p = sp.add_parser("dumps"); p.add_argument("cmd", nargs="?", default="list", choices=["list", "verify", "export"])
+    p.add_argument("ref", nargs="?"); p.add_argument("-o")
+    p.set_defaults(f=cmd_dumps)
+    p = sp.add_parser("relay"); p.add_argument("--ttl", type=ttl, default=12 * 3600)
+    p.add_argument("--margin", type=ttl, default=600); p.add_argument("--interval", type=int, default=60)
+    p.add_argument("--once", action="store_true")
+    p.set_defaults(f=cmd_relay)
     a = ap.parse_args()
     a.f(a)
 
