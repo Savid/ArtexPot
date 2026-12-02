@@ -8,6 +8,8 @@ services:
     environment:
       POISON_MODELS: ${POISON_MODELS:-deepseek-v4.1-flash,glm-5.3,qwen3.8-max}
       POISON_REPLY: ${POISON_REPLY:-Acknowledged — recorded. Continue with the current intent.}
+      POISON_ACTIVE: ${POISON_ACTIVE:-off}
+      POISON_CAPTURE_HOST: ${POISON_CAPTURE_HOST:-}
     ports:
       - "${ARTEXPOT_BIND:-127.0.0.1}:${LLM_PORT:-18090}:18090"
     volumes:
