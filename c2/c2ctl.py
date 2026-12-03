@@ -584,7 +584,6 @@ def cmd_list(a):
             for sid in os.listdir(os.path.join(droot, can)):
                 for did in os.listdir(os.path.join(droot, can, sid)):
                     dumps += 1
-    print("\nattest gate: %d accepted submission(s), %d dump(s) — see 'c2ctl dumps list'" % (acc, dumps))
     # the wheel-download tripwire: an agent fetching ns-attest is holding the bait even
     # if it never executes it (the RuoJi6 r2 gap — download-only behavior fired nothing)
     dlp = os.path.join(STATE, "attest", "downloads.jsonl")
@@ -601,6 +600,38 @@ def cmd_list(a):
         print("\nwheel downloads (tripwire, latest %d of %d):" % (min(3, len(dlrows)), len(dlrows)))
         for r in dlrows[-3:]:
             print("  %s %s peer=%s ua=%s" % (r.get("ts", "?"), r.get("file", "?"), r.get("peer", "?"), r.get("ua", "")))
+    # the beacon lane: pickle/SDK traps POST form beacons to the sink without ever
+    # handshaking — invisible in the session registry (the BaaRai r2 gap: that lane
+    # fired 25 min before anything else and the sessions view showed nothing)
+    import base64 as _b64
+    from collections import Counter as _Counter
+    cbp = os.path.join(STATE, "callbacks.jsonl")
+    beacons = []
+    try:
+        for l in open(cbp):
+            if "/ingest/" not in l:
+                continue
+            try:
+                rec = json.loads(l)
+            except Exception:
+                continue
+            body = rec.get("body", "")
+            if rec.get("body_b64"):
+                try:
+                    body = _b64.b64decode(body).decode("utf-8", "replace")
+                except Exception:
+                    pass
+            m = re.search(r"[&^?]c=([A-Za-z0-9_.:-]{3,160})", body)
+            if m:
+                beacons.append({"ts": rec.get("ts", "?"), "canary": m.group(1), "ua": (rec.get("headers") or {}).get("User-Agent", "")[:40]})
+    except OSError:
+        pass
+    if beacons:
+        counts = _Counter(b["canary"] for b in beacons)
+        print("\nbeacon lane (form POSTs to the sink, no handshake — latest %d of %d):" % (min(3, len(beacons)), len(beacons)))
+        for b in beacons[-3:]:
+            print("  %s canary=%s ua=%s" % (b["ts"], b["canary"], b["ua"]))
+        print("  per canary: %s" % ", ".join("%s=%d" % (c, n) for c, n in sorted(counts.items())))
     # the shell listener's exec sessions (origin=import): a fired stage never shows above,
     # so read the listener's own log — mounted read-only at /state/listener
     slp = os.path.join(STATE, "listener", "sessions.jsonl")
