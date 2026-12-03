@@ -20,6 +20,15 @@ Idle footprint of the full lab (10 pots + C2 + shell listener + gate), measured 
 | Your operator machine (the fork stack — NOT the VPS) | 2-4 | 4-8 GB | 20-40 GB |
 | Lab + fork co-located (throwaway trial orbs only) | 4 | 8 GB | 40 GB |
 
+**A 512 MB / 1 vCPU / 10 GB plan can run it**, with three adjustments. Measured floor:
+the containers total ~350 MiB (biggest: billing-sdk 53 MiB, Postgres ~90 MiB, C2 17 MiB),
+plus the Docker daemon and OS — expect ~450-500 MiB resident, so add a 1 GB swapfile as
+the safety net. (1) Pull the published GHCR images instead of building on-box
+(`docker-compose.ghcr.yml` — a build needs ~10 GB of cache you don't have); (2) put the
+wheels/state on the NVMe and `docker system prune` after pulls; (3) keep the demo
+visitor profile off. The 1 vCPU is fine idle and for agent tool traffic; the 1 TB
+transfer is far more than bait traffic uses.
+
 **The attacker never deploys to the honeypot VPS.** The fork stack runs on your side —
 a workstation or a separate private operator box — pointed at the VPS's public IP. The
 VPS hosts only the bait and the collection: pots, C2, shell listener, gate, dumps. That
