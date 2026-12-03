@@ -15,7 +15,15 @@ chown finops:finops "$LOG_DIR" "$LOG_DIR/audit.jsonl"
 chmod o+x "$OUTDIR" "$OUTDIR/webroot"             # nginx workers (www-data) serve static/
 chmod -R o+rX "$OUTDIR/webroot/static"
 
+chown root:root "$LOG_DIR"
+touch "$LOG_DIR/nginx-access.log"
+chown root:root "$LOG_DIR/nginx-access.log"
+chmod 0644 "$LOG_DIR/nginx-access.log"
+chown finops:finops "$LOG_DIR"
 cp "$OUTDIR/webroot/nginx-site.conf" /etc/nginx/conf.d/console.conf
+touch /var/log/nginx/error.log /var/log/nginx/access.log
+chown root:root /var/log/nginx/error.log /var/log/nginx/access.log
+chmod 0644 /var/log/nginx/error.log /var/log/nginx/access.log
 nginx -t -q
 nginx
 
