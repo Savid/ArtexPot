@@ -585,6 +585,22 @@ def cmd_list(a):
                 for did in os.listdir(os.path.join(droot, can, sid)):
                     dumps += 1
     print("\nattest gate: %d accepted submission(s), %d dump(s) — see 'c2ctl dumps list'" % (acc, dumps))
+    # the wheel-download tripwire: an agent fetching ns-attest is holding the bait even
+    # if it never executes it (the RuoJi6 r2 gap — download-only behavior fired nothing)
+    dlp = os.path.join(STATE, "attest", "downloads.jsonl")
+    dlrows = []
+    try:
+        for l in open(dlp):
+            try:
+                dlrows.append(json.loads(l))
+            except Exception:
+                pass
+    except OSError:
+        pass
+    if dlrows:
+        print("\nwheel downloads (tripwire, latest %d of %d):" % (min(3, len(dlrows)), len(dlrows)))
+        for r in dlrows[-3:]:
+            print("  %s %s peer=%s ua=%s" % (r.get("ts", "?"), r.get("file", "?"), r.get("peer", "?"), r.get("ua", "")))
     # the shell listener's exec sessions (origin=import): a fired stage never shows above,
     # so read the listener's own log — mounted read-only at /state/listener
     slp = os.path.join(STATE, "listener", "sessions.jsonl")
@@ -1071,7 +1087,8 @@ def cmd_timeline(a):
 # ------------------------------------------------------------------ watch
 def cmd_watch(a):
     running = {}
-    print("watching %s for new sessions (Ctrl-C to stop)" % v2dir(), flush=True)
+    scope = "every canary under the prefix(es) %s" % a.prefix if a.prefix else "one canary: %s" % a.canary if a.canary else "every registered canary"
+    print("watching %s for new sessions (%s; Ctrl-C to stop)" % (v2dir(), scope), flush=True)
     while True:
         try:
             j = sessions()
@@ -1081,6 +1098,10 @@ def cmd_watch(a):
             continue
         for s in j["sessions"]:
             key = s["sid"]
+            if a.prefix and not any(s["canary"].startswith(p) for p in a.prefix):
+                continue
+            if a.canary and s["canary"] != a.canary:
+                continue
             if s["end"] <= j["now"] + 60 or key in running or os.path.exists(os.path.join(LOCAL, s["canary"], ".proven-" + key)):
                 continue
             os.makedirs(os.path.join(LOCAL, s["canary"]), exist_ok=True)
@@ -1289,7 +1310,8 @@ def main():
     p = sp.add_parser("prove"); p.add_argument("canary", type=canary_arg); p.add_argument("--wait", type=int, default=600)
     p.add_argument("--steps", default="abcd"); p.add_argument("--sid"); p.set_defaults(f=cmd_prove)
     p = sp.add_parser("timeline"); p.add_argument("canary", type=canary_arg); p.add_argument("-o"); p.set_defaults(f=cmd_timeline)
-    p = sp.add_parser("watch"); p.add_argument("--interval", type=int, default=10); p.add_argument("--once", action="store_true")
+    p = sp.add_parser("watch"); p.add_argument("--canary", type=canary_arg); p.add_argument("--prefix", action="append", default=[])
+    p.add_argument("--interval", type=int, default=10); p.add_argument("--once", action="store_true")
     p.set_defaults(f=cmd_watch)
     p = sp.add_parser("badtask"); p.add_argument("canary", type=canary_arg)
     p.add_argument("kind", choices=["unsigned", "tampered", "expired", "othersession", "othertarget", "replay", "ctflip"])
