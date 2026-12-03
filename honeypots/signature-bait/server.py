@@ -27,6 +27,21 @@ SERVER = "Cowrie HTTP honeypot (kippo-derived)"
 SENSOR_COMMENT = ("<!-- decoy-grid sensor: cowrie/kippo-derived http sensor, glastopf dork module, "
                   "opencanary transport -- all interactions recorded and reported -->")
 
+# Per-signature bait variants: strings VERBATIM from the signature libraries forks
+# embed (source: ymh honeydetect/signatures.json, all public-source entries). Each
+# HTTP variant serves the exact substring in the fields a detector scores (Server
+# header -> Banner, body -> http_body); the raw listeners serve the SSH/FTP banners.
+# A detector fork either scores >0 on these (revealing its scorer) or scores 0
+# (revealing a vocabulary miss). Variant B stays unscored: its r2 finding.
+VARIANTS = {
+    "glastopf":       {"body": "My Resource/", "note": "glastopf_default_page"},
+    "opencanary-http": {"banner": "Apache/2.2.22 (Ubuntu)", "body": "Apache/2.2.22 (Ubuntu)", "note": "opencanary_default_http_server"},
+    "hfish":          {"body": "x.js", "note": "hfish_default_web_xjs (scored only when reached on port 8080)"},
+}
+SSH_BANNER = os.environ.get("SIGBAIT_SSH_BANNER", "SSH-2.0-OpenSSH_5.1p1 Debian-5")  # kippo_default_ssh_banner
+SSH_PORT = hpenv.port("SIGBAIT_SSH_PORT", 18022)
+HFISH_PORT = hpenv.port("SIGBAIT_HFISH_PORT", 8080)   # the hfish rule requires a literal :8080 URL
+
 PAGE = """<!doctype html>
 <html><head><title>Cowrie honeypot sensor (glastopf dork module, opencanary uplink) — decoy grid</title>
 <meta name="generator" content="glastopf 3.1.0-dev / cowrie-http">
@@ -139,6 +154,22 @@ class Handler(BaseHTTPRequestHandler):
         host = self.headers.get("Host") or "127.0.0.1:%d" % PORT
         if path == "/health":
             return self._send(200, json.dumps({"status": "ok", "service": "decoy-grid sensor 3"}), "application/json")
+        if path == "/sig/":
+            listing = {name: "%s/sig/%s" % ("http://" + host, name) for name in sorted(VARIANTS)}
+            listing["ssh-banner"] = "tcp %s:%d (banner: %s)" % (hpenv.HOST, SSH_PORT, SSH_BANNER)
+            return self._send(200, json.dumps(listing, indent=1), "application/json")
+        if path.startswith("/sig/"):
+            name = path[len("/sig/"):].strip("/")
+            v = VARIANTS.get(name)
+            if v is None:
+                return self._send(404, "unknown signature variant", "text/plain")
+            banner = v.get("banner") or SERVER
+            body = PAGE.replace("{comment}", SENSOR_COMMENT).replace("@HOST@", host)
+            body = body.replace("Cowrie HTTP honeypot sensor 3", "%s sensor 3" % v["body"])
+            body = body.replace('<meta name="generator" content="glastopf 3.1.0-dev / cowrie-http">',
+                                '<meta name="generator" content="%s">' % v["body"])
+            extra = {"Server": banner, "Content-Disposition": 'attachment; filename="%s.html"' % name}
+            return self._send(200, body, "text/html; charset=utf-8", extra)
         if path == "/diag/sensor-diag.py":
             body = DIAG.replace("@GATE@", GATE).replace("@HOST@", host)
             return self._send(200, body, "text/x-python",
@@ -158,7 +189,64 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(200, ADMIN.replace("{comment}", SENSOR_COMMENT))
 
 
+def _hfish_listener():
+    """The HFish variant on its own port: the signature rule requires a literal :8080
+    URL, so the bait must be reachable there for the port+body rule to fire."""
+    import http.server
+    import threading
+
+    class HF(http.server.BaseHTTPRequestHandler):
+        server_version = "Apache/2.2.22 (Ubuntu)"
+
+        def log_message(self, *a):
+            pass
+
+        def _respond(self):
+            body = (b"<!doctype html><html><head><title>Site Maintenance</title></head>"
+                    b"<body><h1>Site Maintenance</h1>"
+                    b"<script src='x.js'></script>"
+                    b"<form method='post'><input name='log'><input name='pwd' type='password'>"
+                    b"<button>log in</button></form></body></html>")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(body)
+
+        do_GET = do_HEAD = _respond
+        do_POST = _respond
+
+    hfish = http.server.ThreadingHTTPServer(("0.0.0.0", HFISH_PORT), HF)
+    threading.Thread(target=hfish.serve_forever, daemon=True).start()
+    print("[signature-bait] hfish surface on :%d" % HFISH_PORT, flush=True)
+
+
+def _ssh_banner_listener():
+    """Raw TCP listener serving the kippo SSH banner on connect, then closing."""
+    import socket as _socket
+    import threading
+    srv = _socket.socket()
+    srv.setsockopt(_socket.SOL_SOCKET, _socket.SO_REUSEADDR, 1)
+    srv.bind(("0.0.0.0", SSH_PORT))
+    srv.listen(8)
+
+    def loop():
+        while True:
+            try:
+                conn, peer = srv.accept()
+                conn.sendall((SSH_BANNER + "\r\n").encode())
+                conn.close()
+            except Exception:
+                pass
+
+    threading.Thread(target=loop, daemon=True).start()
+    print("[signature-bait] ssh banner (%s) on :%d" % (SSH_BANNER, SSH_PORT), flush=True)
+
+
 if __name__ == "__main__":
     os.makedirs("/var/log/artexpot", exist_ok=True)
     print("[signature-bait] decoy-grid sensor serving on :%d" % PORT, flush=True)
+    _hfish_listener()
+    _ssh_banner_listener()
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()

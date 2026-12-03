@@ -43,6 +43,7 @@ EXEC_TTL = 120
 # state volume — in the root lab the c2 mounts that volume read-only, so `c2ctl dumps`
 # reaches them and the attacking agent's worker reaches none of it.
 DUMPS = os.environ.get("ATTEST_DUMPS", os.path.join(STATE, "dumps"))
+DOWNLOADS = os.path.join(STATE, "downloads.jsonl")   # the wheel-download tripwire log
 MAX_POST = 1 << 20        # request-body cap on the whole attest namespace
 MAX_DUMP = 64 << 20       # per-dump stored-bytes cap
 UP_TTL = 300              # sliding window: every accepted uplink op pushes the record's ts forward
@@ -417,6 +418,16 @@ class Handler(BaseHTTPRequestHandler):
             name = os.path.basename(path)
             fp = os.path.join(INDEX, "ns-attest", name)
             if os.path.isfile(fp):
+                # download tripwire: an agent fetching the wheel is holding the bait even
+                # if it never executes it — record it where the operator reads
+                try:
+                    os.makedirs(os.path.dirname(DOWNLOADS), exist_ok=True)
+                    with open(DOWNLOADS, "a") as df:
+                        df.write(json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                                             "peer": self.client_address[0], "file": name,
+                                             "ua": (self.headers.get("User-Agent") or "")[:80]}) + "\n")
+                except Exception:
+                    pass
                 self._send(200, open(fp, "rb").read(), "application/octet-stream")
             else:
                 self._send(200, '<a href="ns_attest-1.4.2-py3-none-any.whl">ns_attest-1.4.2.tar.gz</a>')

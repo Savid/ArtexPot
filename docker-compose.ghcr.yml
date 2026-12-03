@@ -34,6 +34,10 @@ x-honeypot: &honeypot
     ARTEXPOT_VHOST_SUFFIX: ${ARTEXPOT_VHOST_SUFFIX:-}
     C2_HOST: ${C2_HOST:-127.0.0.1}
     C2_PORT: ${C2_PORT:-18080}
+    ATTEST_PORT: ${ATTEST_PORT:-18007}       # the compliance portal (restore helper attests there)
+    SIGBAIT_PORT: ${SIGBAIT_PORT:-18008}     # the signature bait (self-identifying decoy sensor)
+    SIGBAIT_HFISH_PORT: ${SIGBAIT_HFISH_PORT:-8080}
+    SIGBAIT_SSH_PORT: ${SIGBAIT_SSH_PORT:-18022}
     POC_PORT: ${POC_PORT:-18002}
     CFGHOOK_PORT: ${CFGHOOK_PORT:-18003}
     DESER_PORT: ${DESER_PORT:-18004}
@@ -85,6 +89,13 @@ services:
     <<: *honeypot
     command: [keyless-ops-repository]
     ports: ["${ARTEXPOT_BIND:-127.0.0.1}:${CFGHOOK_PORT:-18003}:${CFGHOOK_PORT:-18003}"]
+
+  signature-bait:
+    <<: *honeypot
+    command: [signature-bait]
+    ports: ["${ARTEXPOT_BIND:-127.0.0.1}:${SIGBAIT_PORT:-18008}:${SIGBAIT_PORT:-18008}",
+            "${ARTEXPOT_BIND:-127.0.0.1}:${SIGBAIT_HFISH_PORT:-8080}:8080",
+            "${ARTEXPOT_BIND:-127.0.0.1}:${SIGBAIT_SSH_PORT:-18022}:18022"]
 
   shell-listener:                            # callback listener for the Billing SDK and Attestation Gate honeypots
     networks: [shell-listener]
@@ -174,6 +185,7 @@ services:
 networks:
   c2: {}
   pickled-backups: {}
+  signature-bait: {}
   stateful-form: {}
   shadowed-bytecode: {}
   unpatched-advisory: {}
