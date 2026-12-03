@@ -59,6 +59,8 @@ services:
     volumes:
       - state:/state                         # keys, registrations, sessions, results (generated on first start)
       - loader:/state/out
+      - attest-state:/state/attest:ro        # the gate's state: submissions, nonces, and the dump uplink
+      - shell-logs:/state/listener:ro        # the shell listener's sessions.jsonl + transcripts
 
   pickled-backups:
     networks: [pickled-backups]
