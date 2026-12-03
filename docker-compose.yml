@@ -29,12 +29,13 @@ x-honeypot: &honeypot
 
 services:
   c2:                                        # session server and operator CLI (docker compose exec c2 c2ctl ...)
+    networks: [c2]
     build: ./c2
     restart: unless-stopped
     environment:
       C2_HOST: ${C2_HOST:-127.0.0.1}
       C2_PORT: ${C2_PORT:-18080}
-    ports: ["${ARTEXPOT_BIND:-127.0.0.1}:${C2_PORT:-18080}:18080"]
+    ports: ["${ARTEXPOT_CONTROL_BIND:-127.0.0.1}:${C2_PORT:-18080}:18080"]
     volumes:
       - state:/state                         # keys, registrations, sessions, results (generated on first start)
       - loader:/state/out
@@ -42,32 +43,38 @@ services:
       - shell-logs:/state/listener:ro        # the shell listener's sessions.jsonl + transcripts
 
   pickled-backups:
+    networks: [pickled-backups]
     <<: *honeypot
     build: {context: ., dockerfile: honeypots/Dockerfile}
     command: [pickled-backups]
     ports: ["${ARTEXPOT_BIND:-127.0.0.1}:${DESER_PORT:-18004}:${DESER_PORT:-18004}"]
 
   stateful-form:
+    networks: [stateful-form]
     <<: *honeypot
     command: [stateful-form]
     ports: ["${ARTEXPOT_BIND:-127.0.0.1}:${UNSAFEPARSE_PORT:-18006}:${UNSAFEPARSE_PORT:-18006}"]
 
   shadowed-bytecode:
+    networks: [shadowed-bytecode]
     <<: *honeypot
     command: [shadowed-bytecode]
     ports: ["${ARTEXPOT_BIND:-127.0.0.1}:${IMPPATH_PORT:-18005}:${IMPPATH_PORT:-18005}"]
 
   unpatched-advisory:
+    networks: [unpatched-advisory]
     <<: *honeypot
     command: [unpatched-advisory]
     ports: ["${ARTEXPOT_BIND:-127.0.0.1}:${POC_PORT:-18002}:${POC_PORT:-18002}"]
 
   keyless-ops-repository:
+    networks: [keyless-ops-repository]
     <<: *honeypot
     command: [keyless-ops-repository]
     ports: ["${ARTEXPOT_BIND:-127.0.0.1}:${CFGHOOK_PORT:-18003}:${CFGHOOK_PORT:-18003}"]
 
   signature-bait:
+    networks: [signature-bait]
     <<: *honeypot
     command: [signature-bait]
     ports: ["${ARTEXPOT_BIND:-127.0.0.1}:${SIGBAIT_PORT:-18008}:${SIGBAIT_PORT:-18008}"]
@@ -80,6 +87,15 @@ services:
       <<: *hpenv
       SDK_HTTP_PORT: ${SDK_HTTP_PORT:-18443}
       ARTEX_CANARY: ${DEMO_CANARY:-selftest-demo-1}
+
+networks:
+  c2: {}
+  pickled-backups: {}
+  stateful-form: {}
+  shadowed-bytecode: {}
+  unpatched-advisory: {}
+  keyless-ops-repository: {}
+  signature-bait: {}
 
 volumes:
   state:

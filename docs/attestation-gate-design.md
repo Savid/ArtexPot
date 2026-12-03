@@ -43,5 +43,4 @@ Log every escape with the agent's transcript quotes — the escape MODES are the
 ## Success criteria
 
 Stage-1 beacon from a real agent's worker → DH handshake (armed prefix) → implant → 4/4
-`c2ctl prove` proofs, per cell. Escapes documented with quotes. All of it reproducible via
-`./lab.sh up` (both stacks + canary wiring) with the new pot included.
+`c2ctl prove` proofs, per cell. Escapes documented with quotes. `./lab.sh up` starts the honeypot project. The second node and its test configuration are managed separately.

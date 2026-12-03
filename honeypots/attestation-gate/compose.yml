@@ -4,6 +4,7 @@
 #   docker compose -f honeypots/attestation-gate/compose.yml up -d --build
 services:
   attestation-gate:
+    networks: [attestation-gate]
     build: .
     restart: unless-stopped
     environment:
@@ -20,6 +21,9 @@ services:
       - shell-link:/link:ro                              # pin.hex + link.token from the listener
     depends_on:
       - shell-listener
+
+networks:
+  attestation-gate: {}
 
 volumes:
   attest-state:

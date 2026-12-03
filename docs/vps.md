@@ -120,7 +120,7 @@ reverse DNS that names the honeypot, and keep the pot banners internally consist
 apt-get update && apt-get install -y docker.io docker-compose-plugin git
 git clone https://github.com/Savid/ArtexPot && cd ArtexPot
 cp .env.example .env                       # ARTEXPOT_HOST=<public ip>, ARTEXPOT_BIND=0.0.0.0
-./lab.sh up                                # build + start + arm the selftest- prefix
+./lab.sh up                                # build and start the honeypot project
 docker compose exec c2 c2ctl register <canary>   # per expected run, or arm a prefix
 ```
 

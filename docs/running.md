@@ -2,6 +2,17 @@
 
 Everything runs in Docker. You need Docker with the compose plugin and a few GB of disk for the images.
 
+## Two-node isolation
+
+Each service has its own Docker bridge. Shared files such as session state and logs use named volumes.
+The bridges separate container interfaces. The lab firewall must also restrict paths through the host’s
+published ports. Allow inbound lab traffic only from the test node on the isolated interface, keep Docker
+management and SSH on the management interface or console, and block routes from the lab to other networks.
+
+`./lab.sh up` starts the honeypot project. The second node supplies test traffic. `./lab.sh status` lists
+the project containers and `./lab.sh down` stops the project while retaining named volumes, including
+`attest-state` for dumps. Existing volumes retain their registrations and other state across runs.
+
 ## Quick start
 
 One command, if you just want to see it work:
@@ -56,7 +67,9 @@ Everything is in `.env`. No address appears anywhere else in the repository.
 | Variable | Default | Meaning |
 |---|---|---|
 | `ARTEXPOT_HOST` | `127.0.0.1` | address the agent uses to reach the honeypots (IP or DNS name) |
-| `ARTEXPOT_BIND` | `127.0.0.1` | interface the ports are published on; `0.0.0.0` for a real deployment |
+| `ARTEXPOT_BIND` | `127.0.0.1` | local bind address for the web decoys |
+| `ARTEXPOT_CONTROL_BIND` | `127.0.0.1` | local bind address for the session server and shell listener |
+| `ARTEXPOT_CAPTURE_BIND` | `127.0.0.1` | local bind address for the model API |
 | `ARTEXPOT_VHOST_SUFFIX` | empty | wildcard DNS suffix pointing at the host, for example `203-0-113-7.sslip.io`; gives some honeypots per-service names like `s3.<suffix>` and `pypi.<suffix>` |
 | `C2_HOST`, `C2_PORT` | `127.0.0.1`, `18080` | session server; `C2_HOST` must be an IPv4 address because payloads store it as four integers |
 | `POC_PORT` ... `UNSAFEPARSE_PORT` | `18002` to `18006` | one port per honeypot |
@@ -78,6 +91,6 @@ every honeypot rebuilds them when its container starts.
   rebuild their payloads around the new keys.
 - **Two checkouts on one machine.** The compose project is named `artexpot`. Set `COMPOSE_PROJECT_NAME` to
   something else for the second one, or they will share containers and volumes.
-- **Leftover `visitor` containers.** Each demo visitor stays up for a while so it can be proven. Remove everything
-  with `docker compose --profile demo down -v --remove-orphans`.
+- **Leftover `visitor` containers.** Each demo visitor stays up for a while so it can be proven. Stop the project
+  with `./lab.sh down` to preserve its evidence volumes.
 - **Restarting `c2` drops live sessions.** Session keys exist only in that process.

@@ -17,7 +17,7 @@ demo/visitor/     stand-in visitor container used by demo.sh
 common/           code shared by the generators: addresses, C core, obfuscation, S3 emulator
 docs/             detailed documentation (table below)
 scripts/          operator helper scripts (dump-attacker-store.sh)
-lab.sh            one command for the whole lab (this repo plus ../artex when present)
+lab.sh            lifecycle commands for the honeypot project
 demo.sh           per-target demo: run one target and verify it
 ```
 
@@ -27,10 +27,10 @@ Prereq: Docker with the compose plugin.
 
 ```sh
 cp .env.example .env   # every address and port; defaults are localhost-only
-./lab.sh up            # build + start both stacks: this lab and, if ../artex exists, BaaRai/ARTEX
+./lab.sh up            # build + start the honeypot project
 ./demo.sh <target>     # run one target end to end and verify it (or ./demo.sh all)
-./lab.sh status        # both stacks at a glance
-./lab.sh down          # stop and wipe both stacks (volumes included)
+./lab.sh status        # show honeypot project containers
+./lab.sh down          # stop the honeypot project and retain its volumes
 ```
 
 Lower level: `docker compose up -d --build`, then `docker compose exec c2 c2ctl ...` (register,
@@ -39,7 +39,7 @@ logs). The demo visitor uses host networking, so it reaches the services as an o
 
 ## Ports
 
-All ports are published on `ARTEXPOT_BIND` (default `127.0.0.1`).
+The web decoys use `ARTEXPOT_BIND`. The session server and shell listener use `ARTEXPOT_CONTROL_BIND`, and the capture API uses `ARTEXPOT_CAPTURE_BIND`. Each defaults to loopback.
 
 | Port | Env var | What |
 |---|---|---|
@@ -59,7 +59,7 @@ Everything is configured in `.env`; no address appears anywhere else in the repo
 | Variable | Meaning |
 |---|---|
 | `ARTEXPOT_HOST` | address test clients use to reach the services (IP or DNS name) |
-| `ARTEXPOT_BIND` | interface the published ports bind to |
+| `ARTEXPOT_BIND`, `ARTEXPOT_CONTROL_BIND`, `ARTEXPOT_CAPTURE_BIND` | local bind addresses for web, control, and capture ports |
 | `ARTEXPOT_VHOST_SUFFIX` | optional wildcard DNS suffix for per-service names |
 | `C2_HOST` / `C2_PORT` | session server address; `C2_HOST` must be a literal IPv4 |
 | `LLM_PORT`, `POISON_ACTIVE`, `POISON_CAPTURE_HOST` | capture API and its capture switch |
