@@ -9,12 +9,11 @@ only variable.
 
 ```sh
 git clone https://github.com/Savid/ArtexPot && cd ArtexPot
-scripts/trial/standup.sh <variant-tag>     # docker + lab + armed prefix + self-test
+scripts/trial/standup.sh <variant-tag>     # Docker, honeypot project, and reachability check
 ```
 
-`standup.sh` exports the variant canary into `lab.sh up` (registered as
-`selftest-<variant-tag>-1` in addition to the armed prefix — scopeweaver's fix; without
-it only the prefix covers the trial canary).
+The trial helper checks HTTP reachability. Current `lab.sh up` starts the honeypot services only.
+The historical trial results below used a separate registration step and an armed prefix.
 
 Then bring up the variant per its own README (notes per variant below) with:
 

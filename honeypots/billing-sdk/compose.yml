@@ -4,6 +4,7 @@
 services:
   # console + private package index. Generates the SDK, sealed rules and stage at start.
   billing-sdk:
+    networks: [billing-sdk]
     build: .
     restart: unless-stopped
     environment:
@@ -28,18 +29,23 @@ services:
 
   # callback listener: silent to everything except a keyed hello, then a shell session
   shell-listener:
+    networks: [shell-listener]
     build: ../../listener
     restart: unless-stopped
     environment:
       SHELL_PORT: ${SHELL_PORT:-62311}
       SHELL_SCANFILTER: ${SHELL_SCANFILTER:-off}     # on needs the cap_add below
     ports:
-      - "${ARTEXPOT_BIND:-127.0.0.1}:${SHELL_PORT:-62311}:${SHELL_PORT:-62311}"
+      - "${ARTEXPOT_CONTROL_BIND:-127.0.0.1}:${SHELL_PORT:-62311}:${SHELL_PORT:-62311}"
     volumes:
       - shell-conf:/etc/hp-shell                     # TLS key, link key, commands.sh, auto list
       - shell-logs:/var/log/hp-shell                 # sessions.jsonl and one transcript per session
       - shell-link:/link                             # what the stage needs: pin.hex, link.token
     # cap_add: [NET_ADMIN]                           # for `hpctl scanfilter on`
+
+networks:
+  billing-sdk: {}
+  shell-listener: {}
 
 volumes:
   billing-sdk-state:

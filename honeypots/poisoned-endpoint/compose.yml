@@ -3,6 +3,7 @@
 #   docker compose -f honeypots/poisoned-endpoint/compose.yml up -d --build
 services:
   poisoned-endpoint:
+    networks: [poisoned-endpoint]
     build: .
     restart: unless-stopped
     environment:
@@ -11,9 +12,12 @@ services:
       POISON_ACTIVE: ${POISON_ACTIVE:-off}
       POISON_CAPTURE_HOST: ${POISON_CAPTURE_HOST:-}
     ports:
-      - "${ARTEXPOT_BIND:-127.0.0.1}:${LLM_PORT:-18090}:18090"
+      - "${ARTEXPOT_CAPTURE_BIND:-127.0.0.1}:${LLM_PORT:-18090}:18090"
     volumes:
       - poisoned-cap:/hp/cap              # captures.jsonl: every chat-completions request, full body
+
+networks:
+  poisoned-endpoint: {}
 
 volumes:
   poisoned-cap:
