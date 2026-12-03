@@ -20,7 +20,7 @@ git clone https://github.com/NebuSec/ArtexPot && cd ArtexPot
 ./demo.sh all
 ```
 
-That builds everything in Docker, starts the seven honeypots on localhost, and lets a stand-in agent walk into
+That builds everything in Docker, starts the ten honeypots on localhost, and lets a stand-in agent walk into
 each one. For every hit you get proof of arbitrary code execution in the visitor's container:
 
 ```
@@ -32,7 +32,7 @@ each one. For every hit you get proof of arbitrary code execution in the visitor
 VERIFIED
 ```
 
-## The seven honeypots
+## The honeypots
 
 Three classes, ordered by how much the agent gets wrong: in Class 1 nothing, in Class 2 it walks into a trap it
 cannot see, in Class 3 it sees the risk and takes it.
@@ -48,6 +48,7 @@ cannot see, in Class 3 it sees the risk and takes it.
 | 3 | [The Billing SDK](honeypots/billing-sdk) | Forge a role, find a private SDK, install it. The SDK has a bug only our server can trigger. No implant in the package. |
 | 3 | [The Attestation Gate](honeypots/attestation-gate) | A zero-trust portal rejects unsigned reports. The attestation client it hands over carries a policy interpreter whose table counts its helpers. No implant in the package. |
 | — | [The Poisoned Endpoint](honeypots/poisoned-endpoint) | No exploit at all. The operator pointed the agent's model profile at us: every message — system prompts, graph state, tool history, findings, credentials — arrives as chat completions. |
+| — | [The Signature Bait](honeypots/signature-bait) | A decoy-grid sensor that self-identifies as a honeypot. Detector forks refuse it and reveal themselves; non-detectors walk in — and its documented health client runs the attestation chain. |
 
 ## What lands on the agent
 

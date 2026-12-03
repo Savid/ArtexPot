@@ -8,7 +8,7 @@ One command, if you just want to see it work:
 
 ```sh
 ./demo.sh            # starts everything, a stand-in agent falls for The Pickled Backups, four proofs run in it
-./demo.sh all        # all seven honeypots, one after another
+./demo.sh all        # all ten honeypots, one after another
 ```
 
 The stand-in agent is `demo/visitor`, a throwaway container that does the one thing a real agent does (for
@@ -20,7 +20,7 @@ The same thing step by step:
 
 ```sh
 cp .env.example .env                                         # addresses and ports, defaults are local
-docker compose up -d --build                                 # session server, 7 honeypots, shell listener
+docker compose up -d --build                                 # session server, 10 honeypots, shell listener
 docker compose exec c2 c2ctl register selftest-demo-1        # allow one session for this canary
 docker compose run -d --rm visitor pickled-backups           # a stand-in agent runs pickle.load on a leaked backup
 docker compose exec c2 c2ctl prove selftest-demo-1           # run four pieces of fresh code in its container
