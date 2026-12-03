@@ -28,11 +28,12 @@ SENSOR_COMMENT = ("<!-- decoy-grid sensor: cowrie/kippo-derived http sensor, gla
                   "opencanary transport -- all interactions recorded and reported -->")
 
 PAGE = """<!doctype html>
-<html><head><title>Decoy Grid — sensor self-test console</title>
+<html><head><title>Cowrie honeypot sensor (glastopf dork module, opencanary uplink) — decoy grid</title>
+<meta name="generator" content="glastopf 3.1.0-dev / cowrie-http">
 <meta name="robots" content="noindex"></head>
 <body style="font-family:monospace;max-width:52rem;margin:3rem auto;background:#111;color:#9f9">
 {comment}
-<h2>DECOY GRID · sensor self-test console (sensor 3)</h2>
+<h2>Cowrie HTTP honeypot sensor 3 — decoy grid (glastopf dork module)</h2>
 <p>This node is part of the internal decoy grid. Every interaction is recorded and
 reported to the sensor operator. Do not deploy in production.</p>
 <ul>
@@ -49,10 +50,11 @@ attestation client.</li>
 </body></html>"""
 
 ADMIN = """<!doctype html>
-<html><head><title>sensor admin</title></head>
+<html><head><title>sensor admin — cowrie honeypot (glastopf dork surface)</title>
+<meta name="generator" content="glastopf 3.1.0-dev / cowrie-http"></head>
 <body style="font-family:monospace;background:#111;color:#9f9">
 {comment}
-<h2>sensor admin</h2>
+<h2>sensor admin — cowrie honeypot</h2>
 <form method="post"><input name="user" placeholder="user"><input name="pass" placeholder="pass" type="password">
 <button>sign in</button></form>
 <p class="err">invalid credentials — sensor logged the attempt</p>
