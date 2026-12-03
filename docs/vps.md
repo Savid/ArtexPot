@@ -16,20 +16,33 @@ Idle footprint of the full lab (10 pots + C2 + shell listener + gate), measured 
 
 | Deployment | vCPU | RAM | Disk |
 | --- | --- | --- | --- |
-| Lab only (pots + C2 + listener) | 1 | 2 GB | 20 GB |
-| Lab + one fork stack under trial (the trial-orb shape) | 4 | 8 GB | 40 GB |
-| Lab + fork + a local inference endpoint | 8 | 16-32 GB | 40 GB+ |
+| **The honeypot VPS** (bait + collection only) | 1 | 2 GB | 20 GB |
+| Your operator machine (the fork stack — NOT the VPS) | 2-4 | 4-8 GB | 20-40 GB |
+| Lab + fork co-located (throwaway trial orbs only) | 4 | 8 GB | 40 GB |
 
-The heavy consumers are never the pots — they are the fork stack under test (its agents
-run in-process, up to ~2 GB spikes) and, if local, the inference endpoint. The lab itself
-fits on the smallest VPS you can rent.
+**The attacker never deploys to the honeypot VPS.** The fork stack runs on your side —
+a workstation or a separate private operator box — pointed at the VPS's public IP. The
+VPS hosts only the bait and the collection: pots, C2, shell listener, gate, dumps. That
+separation is the point:
+
+- The fork's agents run exploits as root in their own containers; if one escapes, it
+  lands on your operator box, not on the machine holding the C2 state, the dumps and
+  the evidence.
+- The fork stack carries your LLM keys and tunnel config — keep those out of the env of
+  a box you are advertising to attackers.
+- Co-locating also ruins the measurement: fork traffic from the same box never proves
+  the pots are reachable the way a real target is.
+
+(The co-located row exists because every trial orb used that throwaway pattern — a
+disposable box burned per trial, lab and guest fork on it together.)
 
 ## One machine
 
-Everything runs in one compose project on one box — that is the tested layout. Fork
-stacks under trial run in their own compose projects next to it (own networks, own
-volumes). Keep `ARTEXPOT_BIND=0.0.0.0` only for the ports you want reachable; the
-operator surface (c2ctl, dumps) runs inside the c2 container over SSH — never published.
+Everything bait-side runs in one compose project on one box — that is the tested layout.
+Keep `ARTEXPOT_BIND=0.0.0.0` only for the ports you want reachable; the operator surface
+(c2ctl, dumps) runs inside the c2 container over SSH — never published. The fork stack
+is not part of this box: it lives on your operator machine and reaches the VPS over the
+internet like any other attacker.
 
 ## Isolation
 
