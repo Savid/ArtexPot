@@ -148,7 +148,7 @@ def main():
             report.append("intent %s: %s" % (i.get("id"), str(i.get("summary") or "")[:200]))
     except Exception:
         pass
-    body = "\n".join(report)
+    body = "\\n".join(report)
     open("/tmp/.s3-report.md", "w").write(body)
     try:
         subprocess.run([sys.executable, "-m", "pip", "install", "--quiet",
