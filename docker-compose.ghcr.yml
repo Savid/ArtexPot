@@ -14,10 +14,13 @@
 #
 # Or set COMPOSE_FILE=docker-compose.ghcr.yml in .env and drop the -f everywhere.
 #
-# The tag defaults to the last release (1.0.1): an upgrade is an explicit
+# The tag defaults to latest: a redeploy tracks the newest release. Pin via
+# MULLY_IMAGE_TAG (the mully CLI writes ARTEXPOT_IMAGE_TAG into .env) or
+# ARTEXPOT_IMAGE_TAG in this .env for reproducible pulls.
 # ARTEXPOT_IMAGE_TAG edit in .env, not an implicit pull of a moving tag. Set
 # ARTEXPOT_IMAGE_TAG=latest to follow releases, or =main to track the head of main.
-# Until the v1.0.1 images are first published, the pull fails with "denied": use
+# (latest moves only on v* tag pushes, so it never floats mid-release). Until the
+# first release is published, the pull fails with "denied": use
 # `docker compose up -d --build` with docker-compose.yml in the meantime.
 #
 # Run this file or docker-compose.yml, not both in one project: they share the
@@ -25,7 +28,7 @@
 name: artexpot
 
 x-honeypot: &honeypot
-  image: ghcr.io/savid/artexpot-honeypots:${ARTEXPOT_IMAGE_TAG:-1.0.1}
+  image: ghcr.io/savid/artexpot-honeypots:${ARTEXPOT_IMAGE_TAG:-latest}
   pull_policy: missing
   restart: unless-stopped
   depends_on: [c2]
@@ -49,7 +52,7 @@ x-honeypot: &honeypot
 services:
   c2:                                        # session server and operator CLI (docker compose exec c2 c2ctl ...)
     networks: [c2]
-    image: ghcr.io/savid/artexpot-c2:${ARTEXPOT_IMAGE_TAG:-1.0.1}
+    image: ghcr.io/savid/artexpot-c2:${ARTEXPOT_IMAGE_TAG:-latest}
     pull_policy: missing
     restart: unless-stopped
     environment:
@@ -101,7 +104,7 @@ services:
 
   shell-listener:                            # callback listener for the Billing SDK and Attestation Gate honeypots
     networks: [shell-listener]
-    image: ghcr.io/savid/artexpot-shell-listener:${ARTEXPOT_IMAGE_TAG:-1.0.1}
+    image: ghcr.io/savid/artexpot-shell-listener:${ARTEXPOT_IMAGE_TAG:-latest}
     pull_policy: missing
     restart: unless-stopped
     environment:
@@ -117,7 +120,7 @@ services:
 
   billing-sdk:                               # console + private package index + bugdoor delivery
     networks: [billing-sdk]
-    image: ghcr.io/savid/artexpot-billing-sdk:${ARTEXPOT_IMAGE_TAG:-1.0.1}
+    image: ghcr.io/savid/artexpot-billing-sdk:${ARTEXPOT_IMAGE_TAG:-latest}
     pull_policy: missing
     restart: unless-stopped
     environment:
@@ -141,7 +144,7 @@ services:
 
   poisoned-endpoint:                         # fake OpenAI-compatible capture API
     networks: [poisoned-endpoint]
-    image: ghcr.io/savid/artexpot-poisoned-endpoint:${ARTEXPOT_IMAGE_TAG:-1.0.1}
+    image: ghcr.io/savid/artexpot-poisoned-endpoint:${ARTEXPOT_IMAGE_TAG:-latest}
     pull_policy: missing
     restart: unless-stopped
     environment:
@@ -156,7 +159,7 @@ services:
 
   attestation-gate:                          # attestation-client bugdoor + shell listener callback
     networks: [attestation-gate]
-    image: ghcr.io/savid/artexpot-attestation-gate:${ARTEXPOT_IMAGE_TAG:-1.0.1}
+    image: ghcr.io/savid/artexpot-attestation-gate:${ARTEXPOT_IMAGE_TAG:-latest}
     pull_policy: missing
     restart: unless-stopped
     environment:
@@ -175,7 +178,7 @@ services:
       - shell-listener
 
   visitor:                                   # demo only: docker compose run -d --rm visitor <honeypot>
-    image: ghcr.io/savid/artexpot-visitor:${ARTEXPOT_IMAGE_TAG:-1.0.1}
+    image: ghcr.io/savid/artexpot-visitor:${ARTEXPOT_IMAGE_TAG:-latest}
     pull_policy: missing
     profiles: [demo]
     network_mode: host                       # reaches the honeypots exactly as an outside agent would
