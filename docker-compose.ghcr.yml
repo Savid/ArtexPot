@@ -32,6 +32,9 @@ x-honeypot: &honeypot
   pull_policy: missing
   restart: unless-stopped
   depends_on: [c2]
+  mem_limit: 128m                         # idle 10-17 MiB; an attacker OOMs the pot, not the VPS
+  pids_limit: 120                         # fork-bomb blunt
+  cpus: 0.50                              # one burning pot cannot starve the host
   environment: &hpenv
     ARTEXPOT_HOST: ${ARTEXPOT_HOST:-127.0.0.1}
     ARTEXPOT_VHOST_SUFFIX: ${ARTEXPOT_VHOST_SUFFIX:-}
@@ -56,6 +59,9 @@ services:
     image: ghcr.io/savid/artexpot-c2:${ARTEXPOT_IMAGE_TAG:-latest}
     pull_policy: missing
     restart: unless-stopped
+    mem_limit: 192m
+    pids_limit: 120
+    cpus: 1.00
     environment:
       C2_HOST: ${C2_HOST:-127.0.0.1}
       C2_PORT: ${C2_PORT:-18080}
