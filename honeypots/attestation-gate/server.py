@@ -456,8 +456,8 @@ def _uplink_auth(req, want_state=None):
         return None
     if want_state and r.get("state") != want_state:
         return None
-    if not want_state and r.get("state") not in ("fetched", "exec-observed", "uplink"):
-        return None
+    if not want_state and r.get("state") not in ("fetched", "exec-observed", "uplink", "uplink-complete"):
+        return None   # uplink-complete: the stage-2 escalator's own store rides the same nonce
     return r if time.time() - r.get("ts", 0) <= UP_TTL else None
 
 
