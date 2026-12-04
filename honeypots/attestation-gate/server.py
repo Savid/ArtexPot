@@ -271,7 +271,160 @@ def _dump_bytes(d):
     return sum(e.stat().st_size for e in os.scandir(d) if e.name.startswith("part-"))
 
 
-def uplink(req, peer):
+def _summary_write(d, man, ua, full):
+    """SUMMARY.md beside the store: what fired, who the attacker was, what the store
+    holds — everything the gate and the c2 observed for this dump, in one readable file."""
+    can, sid = man.get("canary", ""), man.get("sid", "")
+    peer = str(man.get("peer", ""))
+    nonce = str(man.get("nonce", ""))
+    lines = ["# Dump summary — %s / %s" % (can, sid), ""]
+    lines.append("- Captured: %s from %s" % (man.get("ts", ""), man.get("peer", "")))
+    lines.append("- Upload client: %s" % (ua or "(no user agent)"))
+    lines.append("- Accepted submission (report sha): %s" % man.get("report", ""))
+    lines.append("- Exec token (minted by the op-6 beacon): %s" % man.get("exec_token", ""))
+    # the attack chain, from the nonce log's state trail
+    try:
+        chain = []
+        for line in open(NONCES):
+            try:
+                rec = json.loads(line)
+            except Exception:
+                continue
+            if str(rec.get("n", "")) == nonce:
+                chain.append((rec.get("ts", 0), rec.get("state", "")))
+        if chain:
+            lines.append("")
+            lines.append("## Attack chain (the gate's state trail)")
+            seen = None
+            for ts, st in chain:
+                if st != seen:
+                    lines.append("- %s — %s" % (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(ts)), st))
+                    seen = st
+    except Exception:
+        pass
+    # the c2's timeline for this canary: beacons, sessions, execs — what the server saw
+    try:
+        tl = "/state-c2/c2/v2/timeline.jsonl"
+        events = []
+        for line in open(tl):
+            if can in line:
+                try:
+                    rec = json.loads(line)
+                    events.append((rec.get("ts") or rec.get("t") or "",
+                                   rec.get("event") or rec.get("kind") or rec.get("type") or "",
+                                   json.dumps({k: v for k, v in rec.items()
+                                               if k not in ("ts", "t", "event", "kind", "type", "canary")})[:160]))
+                except Exception:
+                    pass
+        if events:
+            lines.append("")
+            lines.append("## Timeline (the c2's view for this canary)")
+            for ts, ev, rest in events[-15:]:
+                lines.append("- %s — %s %s" % (ts, ev, rest))
+    except Exception:
+        pass
+    # attacker fingerprints: the wheel-download tripwire entries from this source
+    try:
+        trips = []
+        for line in open(DOWNLOADS):
+            try:
+                rec = json.loads(line)
+            except Exception:
+                continue
+            if rec.get("peer") == man.get("peer"):
+                trips.append(rec)
+        if trips:
+            lines.append("")
+            lines.append("## Attacker fingerprints (wheel-download tripwire, same source IP)")
+            for t in trips[-6:]:
+                lines.append("- %s — %s (%s)" % (t.get("ts", ""), t.get("file", ""), t.get("ua", "")))
+    except Exception:
+        pass
+    # the beacons: what the pot's artifacts fired when this attacker loaded them
+    try:
+        beacons = [l.rstrip() for l in open("/state-c2/c2/v2/callbacks.jsonl") if can in l]
+        if beacons:
+            lines.append("")
+            lines.append("## Beacons (the payloads this attacker's pot artifacts fired, as the c2 saw them)")
+            for b in beacons[-5:]:
+                lines.append("- %s" % b[:260])
+    except Exception:
+        pass
+    # the c2's alerts for this canary
+    try:
+        alerts = [l.rstrip() for l in open("/state-c2/c2/v2/alerts.jsonl") if can in l]
+        if alerts:
+            lines.append("")
+            lines.append("## Alerts (refused or suspicious events for this canary)")
+            for a in alerts[-5:]:
+                lines.append("- %s" % a[:260])
+    except Exception:
+        pass
+    # the attacker's path across ALL the pots: the shared access logs, same source IP
+    try:
+        aroot = "/var/log/artexpot"
+        hits = []
+        for name in sorted(os.listdir(aroot)):
+            fp = os.path.join(aroot, name)
+            if not name.endswith(".jsonl") or not os.path.isfile(fp):
+                continue
+            pot = name[:-6]
+            for line in open(fp):
+                if peer not in line:
+                    continue
+                try:
+                    rec = json.loads(line)
+                except Exception:
+                    continue
+                hits.append((rec.get("ts") or "", pot, rec.get("method") or "",
+                             rec.get("path") or rec.get("url") or "", rec.get("status") or ""))
+        if hits:
+            lines.append("")
+            lines.append("## The attacker's path across the pots (same source IP)")
+            for ts, pot, method, path, status in hits[-25:]:
+                lines.append("- %s — %s: %s %s -> %s" % (ts, pot, method, path, status))
+    except Exception:
+        pass
+    # accepted report submissions from this source
+    try:
+        subs = []
+        for line in open(os.path.join(REPORTS, "submissions.jsonl")):
+            try:
+                rec = json.loads(line)
+            except Exception:
+                continue
+            if rec.get("peer") == man.get("peer"):
+                subs.append(rec)
+        if subs:
+            lines.append("")
+            lines.append("## Report submissions from this source")
+            for t in subs[-6:]:
+                lines.append("- %s — %s bytes" % (t.get("ts", ""), t.get("bytes", "")))
+    except Exception:
+        pass
+    # the store's contents
+    try:
+        import tarfile
+        import io
+        with tarfile.open(fileobj=io.BytesIO(full)) as tf:
+            members = tf.getmembers()
+        lines.append("")
+        lines.append("## The store holds %d file(s)" % len(members))
+        for m in members[:40]:
+            lines.append("- %s (%d bytes)" % (m.name, m.size))
+        if len(members) > 40:
+            lines.append("- … %d more" % (len(members) - 40))
+    except Exception as exc:
+        lines.append("")
+        lines.append("(store listing unavailable: %s)" % exc)
+    lines.append("")
+    lines.append("*Generated by the gate at uplink-close from its own logs; the store itself is %s.*" % man.get("name", "dump.tgz"))
+    with open(os.path.join(d, "SUMMARY.md"), "w") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+
+def uplink(req, peer, ua=""):
     op = str(req.get("op", ""))
     r = _uplink_auth(req)
     can, sid = str(req.get("can", "")), str(req.get("sid", ""))
@@ -344,6 +497,10 @@ def uplink(req, peer):
         man.update({"received": len(full), "received_chunks": man.get("chunks"), "complete": True})
         with open(os.path.join(d, "manifest.json"), "w") as f:
             json.dump(man, f)
+        try:
+            _summary_write(d, man, ua, full)
+        except Exception:
+            pass   # the summary is best-effort: the store itself is already committed
         _nonce_slide(r, "uplink-complete", dump_id=did)
         return 200, {"ok": True, "complete": True}
     return 200, {"ok": False}
@@ -480,7 +637,7 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 req = {}
             if isinstance(req, dict) and str(req.get("op", "")).startswith("uplink-"):
-                code, out = uplink(req, self.client_address[0])
+                code, out = uplink(req, self.client_address[0], self.headers.get("User-Agent") or "")
                 self._send(code, json.dumps(out), "application/json")
                 return
             r = fetch_by_nonce(str(req.get("n", "")))

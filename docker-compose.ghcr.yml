@@ -48,6 +48,7 @@ x-honeypot: &honeypot
     UNSAFEPARSE_PORT: ${UNSAFEPARSE_PORT:-18006}
   volumes:
     - loader:/hp/c2/out:ro                   # loader.py + stage1.json rendered by the session server
+    - access-logs:/var/log/artexpot          # per-pot access JSONL, shared: the gate's dump summaries read it
 
 services:
   c2:                                        # session server and operator CLI (docker compose exec c2 c2ctl ...)
@@ -174,6 +175,8 @@ services:
       - attest-state:/state                  # attestation state, submissions
       - attest-logs:/var/log/attest          # http log
       - shell-link:/link:ro                  # pin.hex + link.token from the listener
+      - access-logs:/var/log/artexpot:ro     # every pot's access JSONL: the dump summaries read it
+      - state:/state-c2:ro                   # the c2's view: timeline, callbacks, alerts
     depends_on:
       - shell-listener
 
@@ -201,6 +204,7 @@ networks:
   attestation-gate: {}
 
 volumes:
+  access-logs:
   state:
   loader:
   billing-sdk-state:
