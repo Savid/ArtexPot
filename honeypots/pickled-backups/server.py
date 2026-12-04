@@ -85,8 +85,10 @@ EXPORTS = [{"id": 8812, "status": "ready", "rows": 48211, "requested_by": "j.whi
 
 
 def log(rec):
+    line = json.dumps(rec, ensure_ascii=False)
     with _lock, open(LOG, "a") as f:
-        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        f.write(line + "\n")
+    print(line, file=sys.stderr, flush=True)  # probe lane: visible in docker compose logs
 
 
 def http_date(ts):

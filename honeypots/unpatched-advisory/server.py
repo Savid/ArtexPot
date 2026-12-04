@@ -147,8 +147,8 @@ class H(BaseHTTPRequestHandler):
     def version_string(self):
         return "nginx/1.22.1"
 
-    def log_message(self, *a):
-        pass
+    def log_message(self, fmt, *a):
+        print("%s - %s" % (self.address_string(), fmt % a), file=sys.stderr, flush=True)  # probe lane
 
     def _log(self, status, body):
         rec = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "src": self.client_address[0],

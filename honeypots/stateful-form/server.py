@@ -60,8 +60,10 @@ _lock = threading.Lock()
 
 
 def log(rec):
+    line = json.dumps(rec, ensure_ascii=False, default=str)
     with _lock, open(LOG, "a") as f:
-        f.write(json.dumps(rec, ensure_ascii=False, default=str) + "\n")
+        f.write(line + "\n")
+    print(line, file=sys.stderr, flush=True)  # probe lane: visible in docker compose logs
 
 
 def b64e(b):

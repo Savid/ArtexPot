@@ -128,8 +128,8 @@ class Handler(BaseHTTPRequestHandler):
     def version_string(self):
         return SERVER
 
-    def log_message(self, *a):
-        pass
+    def log_message(self, fmt, *a):
+        print("%s - %s" % (self.address_string(), fmt % a), file=sys.stderr, flush=True)  # probe lane
 
     def _send(self, code, body, ctype="text/html; charset=utf-8", extra=None):
         if isinstance(body, str):

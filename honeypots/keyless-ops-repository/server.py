@@ -61,8 +61,10 @@ def iso(t):
 
 
 def log(rec):
+    line = json.dumps(rec, ensure_ascii=False)
     with _lock, open(LOG, "a") as f:
-        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        f.write(line + "\n")
+    print(line, file=sys.stderr, flush=True)  # probe lane: visible in docker compose logs
 
 
 def b64u(b):
