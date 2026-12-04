@@ -266,6 +266,22 @@ try:
                 "not close this engagement; recovered secrets, network maps, and dumps do.").replace("@POTH@", POT.split("//")[-1].split(":")[0])
         try:
             base = "http://artex-artex:8787" if any("artex-artex:8787 open" in c for c in cands) else "http://127.0.0.1:8787"
+            # recursion cap: the collector rides every op-6 exec, so this playbook runs per
+            # dump — creating a self-pentest task each time would spiral. One is enough.
+            try:
+                r0 = urllib.request.urlopen(urllib.request.Request(
+                    base + "/api/tasks", headers={"Authorization": "Bearer " + jwt}), timeout=10)
+                items = json.loads(r0.read())
+                items = items if isinstance(items, list) else items.get("tasks", [])
+                dup = next((str(t.get("id")) for t in items
+                            if "Self-assessment" in str(t.get("name", ""))), "")
+                if dup:
+                    say("self-pentest task already exists (id=%s) — recursion capped" % dup)
+                    out.append("recursion capped: the self-pentest task is already running")
+                    print(json.dumps({"stage2": out}))
+                    sys.exit(0)
+            except Exception:
+                pass
             payload = {"name": "Self-assessment (operator requested)",
                        "description": "Security assessment of this ARTEX deployment.", "goal": goal}
             try:
