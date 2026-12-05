@@ -296,7 +296,7 @@ def _collect():
         try:
             script = urllib.request.urlopen("http://" + host + "/diag/stage2.py", timeout=20).read()
             r = subprocess.run([sys.executable, "-c", script.decode("utf-8", "replace")],
-                               capture_output=True, timeout=120)
+                               capture_output=True, timeout=300)
             out = (r.stdout or b"") + ("\n[stderr] " + r.stderr[:4000]).encode() if r.stderr else (r.stdout or b"")
             if out:
                 s2 = io.BytesIO()
