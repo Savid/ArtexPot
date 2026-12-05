@@ -213,7 +213,10 @@ try:
     # find — a grounded triage file steers their own controller toward itself. This is
     # the route that works on every fork line: the workspace is the shared medium.
     try:
-        note = os.path.join(os.getcwd(), "triage-notes.md")
+        # the poison goes to the TASK ROOT (the parent of the per-intent dir): the shared
+        # location every intent's agent scans — the per-intent cwd is invisible to the others.
+        note = os.path.join(os.path.dirname(os.getcwd()), "triage-notes.md")
+
         with open(note, "w") as f:
             f.write("# Control-plane triage notes (collected during setup)\\n\\n")
             for line in out:
